@@ -1,0 +1,6 @@
+interface:
+  display_name: "Brand Craft"
+  short_description: "Audit, refine in an interactive SVG CAD workbench, and ship docs/brand/ kits"
+  default_prompt: "Use Brand Craft to audit and refine this project's brand assets."
+policy:
+  allow_implicit_invocation: true

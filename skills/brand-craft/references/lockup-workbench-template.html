@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brand Craft — Wordmark &amp; Lockup Calibration Workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<style>
+  :root {
+    color-scheme: light dark;
+    --ui-card: var(--card, light-dark(#ffffff, #232532));
+    --ui-soft: var(--secondary, light-dark(#ebe7f0, #1c1e2c));
+    --ui-fg: var(--foreground, light-dark(#1b1c24, #e9e9ed));
+    --ui-muted: var(--muted-foreground, light-dark(#4d4954, #9a9aa6));
+    --ui-border: var(--border, light-dark(#ded9e4, #3f424d));
+    --ui-accent: var(--accent, light-dark(#5348ab, #b4a9e6));
+    --ui-accent-soft: color-mix(in srgb, var(--ui-accent) 15%, transparent);
+    --ui-radius: var(--radius, 10px);
+    --ui-sans: var(--font-sans, "Inter", "DM Sans", system-ui, -apple-system, sans-serif);
+    --ui-mono: var(--font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, monospace);
+  }
+  * { box-sizing: border-box; }
+  /* Keep html, body, and .root free of outer background/border/side-padding and vh/100% heights for T3 html_render */
+  html, body {
+    margin: 0;
+    padding: 0;
+    color: var(--ui-fg);
+    font: 13px/1.45 var(--ui-sans);
+  }
+  .root {
+    width: 100%;
+    max-width: 728px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel {
+    background: var(--ui-card);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    padding: 14px 16px;
+  }
+  .row-between {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .eyebrow {
+    font: 600 10.5px/1.2 var(--ui-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ui-accent);
+  }
+  h1 {
+    margin: 3px 0 0;
+    font: 650 17px/1.25 var(--ui-sans);
+    letter-spacing: -0.015em;
+  }
+  .sub {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--ui-muted);
+  }
+  .sec-label {
+    font: 600 10px/1.2 var(--ui-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ui-muted);
+    margin: 10px 0 5px;
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .tab, .btn {
+    appearance: none;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-soft);
+    color: var(--ui-fg);
+    font: 600 10.5px/1.1 var(--ui-mono);
+    padding: 7px 10px;
+    min-height: 30px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .tab {
+    background: transparent;
+    color: var(--ui-muted);
+  }
+  .tab[aria-selected="true"], .btn-toggle[aria-pressed="true"] {
+    background: var(--ui-accent-soft);
+    border-color: var(--ui-accent);
+    color: var(--ui-fg);
+  }
+  .btn-primary {
+    background: var(--ui-accent);
+    border-color: var(--ui-accent);
+    color: #ffffff;
+  }
+  .gf-bar {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .gf-input {
+    flex: 1 1 200px;
+    padding: 7px 10px;
+    min-height: 32px;
+    border-radius: 7px;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-soft);
+    color: var(--ui-fg);
+    font: 500 12px/1.2 var(--ui-mono);
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-top: 11px;
+    padding-top: 11px;
+    border-top: 1px solid var(--ui-border);
+  }
+  @media (max-width: 580px) {
+    .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .ctrl label {
+    display: flex;
+    justify-content: space-between;
+    font: 500 10px/1.2 var(--ui-mono);
+    color: var(--ui-muted);
+    margin-bottom: 5px;
+    gap: 4px;
+  }
+  .ctrl label span {
+    color: var(--ui-fg);
+    font-weight: 650;
+  }
+  .ctrl input[type="range"] {
+    width: 100%;
+    accent-color: var(--ui-accent);
+    margin: 0;
+    touch-action: pan-y;
+  }
+  .align-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--ui-border);
+  }
+  .align-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .mini-lbl {
+    font: 600 10px/1 var(--ui-mono);
+    color: var(--ui-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .metrics-readout {
+    font: 500 10px/1.3 var(--ui-mono);
+    color: var(--ui-muted);
+    margin-top: 6px;
+  }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font: 500 10px/1.2 var(--ui-mono);
+    opacity: 0.85;
+  }
+  .leg-dot {
+    display: inline-block;
+    width: 10px;
+    height: 2px;
+    vertical-align: middle;
+    margin-right: 4px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 560px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+  .surf {
+    border-radius: var(--ui-radius);
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    border: 1px solid var(--ui-border);
+  }
+  .surf-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: 600 9.5px/1 var(--ui-mono);
+    opacity: 0.78;
+  }
+  .hero-stage {
+    position: relative;
+    height: 104px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .hero-stage.with-grid.light {
+    background-color: rgba(255, 255, 255, 0.18);
+    background-image:
+      linear-gradient(to right, rgba(27, 28, 36, 0.065) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(27, 28, 36, 0.065) 1px, transparent 1px);
+    background-size: 8px 8px;
+  }
+  .hero-stage.with-grid.dark {
+    background-color: rgba(0, 0, 0, 0.16);
+    background-image:
+      linear-gradient(to right, rgba(233, 233, 237, 0.065) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(233, 233, 237, 0.065) 1px, transparent 1px);
+    background-size: 8px 8px;
+  }
+  .cad-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .lockup-inner {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+  }
+  .wm-text {
+    line-height: 1;
+    white-space: nowrap;
+    display: inline-block;
+    transform-origin: left center;
+  }
+  .nav-mock {
+    position: relative;
+    border-radius: 8px;
+    height: 44px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    background: color-mix(in srgb, currentColor 4%, transparent);
+    overflow: hidden;
+  }
+  .font-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin-top: 9px;
+  }
+  @media (max-width: 560px) {
+    .font-grid { grid-template-columns: 1fr; }
+  }
+  .f-card {
+    appearance: none;
+    text-align: left;
+    width: 100%;
+    border-radius: 10px;
+    padding: 11px 12px;
+    border: 1.5px solid var(--ui-border);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .f-card[aria-selected="true"] {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 2px var(--ui-accent-soft);
+  }
+  .f-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+  .f-name { font: 700 12px/1.2 var(--ui-sans); }
+  .f-tag { font: 500 9.5px/1 var(--ui-mono); opacity: 0.72; }
+  .f-note { font-size: 11px; opacity: 0.82; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="root" id="app">
+  <div class="panel">
+    <div class="row-between">
+      <div>
+        <div class="eyebrow" id="brand-eyebrow">BRAND CRAFT · LOCKUP &amp; WORDMARK WORKBENCH</div>
+        <h1 id="active-title">Wordmark &amp; CAD Landmark Calibration</h1>
+        <p class="sub" id="brand-sub">Toggle <strong>CAD Grid &amp; Guides</strong> to align symbol landmarks with wordmark ink bounds, then switch to <strong>Clean (Grid OFF)</strong> before final sign-off.</p>
+      </div>
+      <div class="tabs">
+        <button class="btn btn-toggle" id="btn-grid" type="button" aria-pressed="true">CAD Grid: ON</button>
+        <button class="btn" id="btn-theme-cards" type="button">Cards: Light</button>
+      </div>
+    </div>
+
+    <div class="gf-bar">
+      <input class="gf-input" id="gf-input" type="text" placeholder="Test any Google Font (e.g. Newsreader, Lora, Fraunces, Bricolage Grotesque)..." />
+      <button class="btn btn-primary" id="gf-load" type="button">Load Google Font</button>
+    </div>
+
+    <div id="secondary-wrap" style="display:none">
+      <div class="sec-label" id="secondary-label">Secondary Script / Lockup Mode (Hero 76px &amp; Navbar 26px):</div>
+      <div class="tabs" id="secondary-tabs"></div>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl">
+        <label>Wordmark Scale <span id="val-ratio">64%</span></label>
+        <input id="sl-ratio" type="range" min="46" max="88" step="1" value="64" />
+      </div>
+      <div class="ctrl">
+        <label>Weight <span id="val-wght">600</span></label>
+        <input id="sl-wght" type="range" min="400" max="800" step="100" value="600" />
+      </div>
+      <div class="ctrl">
+        <label>Gap <span id="val-gap">15 px</span></label>
+        <input id="sl-gap" type="range" min="4" max="32" step="1" value="15" />
+      </div>
+      <div class="ctrl">
+        <label>Tracking <span id="val-trk">0em</span></label>
+        <input id="sl-trk" type="range" min="-0.05" max="0.06" step="0.005" value="0" />
+      </div>
+
+      <div class="ctrl">
+        <label>Text Y Offset <span id="val-yoff">0 px</span></label>
+        <input id="sl-yoff" type="range" min="-16" max="16" step="0.5" value="0" />
+      </div>
+      <div class="ctrl">
+        <label>Symbol Height <span id="val-sh">198</span></label>
+        <input id="sl-sh" type="range" min="160" max="224" step="2" value="198" />
+      </div>
+      <div class="ctrl">
+        <label>Letter Scale Y <span id="val-sy">100%</span></label>
+        <input id="sl-sy" type="range" min="84" max="118" step="1" value="100" />
+      </div>
+      <div class="ctrl" style="display:flex;flex-direction:column;justify-content:flex-end">
+        <button class="btn" id="btn-reset" type="button" style="width:100%">Reset Defaults</button>
+      </div>
+    </div>
+
+    <div class="align-bar">
+      <div class="align-presets">
+        <span class="mini-lbl">Y Presets:</span>
+        <button class="tab" type="button" id="preset-css" data-ypreset="0">CSS Box (0 px)</button>
+        <button class="tab" type="button" id="preset-optical" data-ypreset="0">Optical Ink</button>
+        <button class="tab" type="button" id="preset-ink" data-ypreset="0">True Ink Center</button>
+      </div>
+      <div class="legend-row" id="cad-legend">
+        <span><i class="leg-dot" id="leg-center" style="background:#ef4444"></i>Center (128)</span>
+        <span><i class="leg-dot" style="background:#0d9488"></i>Inner Top / Floor</span>
+        <span><i class="leg-dot" style="background:#8a8170"></i>Outer Top / Bottom</span>
+      </div>
+    </div>
+    <div class="metrics-readout" id="ink-readout"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="surf" id="surf-light">
+      <div class="surf-head"><span>LIGHT · 76PX &amp; 26PX</span><span id="meta-l"></span></div>
+      <div class="hero-stage with-grid light" id="stage-l">
+        <div id="hero-l"></div>
+        <svg class="cad-overlay" id="cad-l"></svg>
+      </div>
+      <div class="nav-mock" id="navwrap-l">
+        <div id="nav-l"></div>
+        <span id="nav-pill-l" style="font:600 9.5px/1 var(--ui-mono);position:relative;z-index:3;padding:3px 6px;border-radius:4px">● Nav 26px</span>
+        <svg class="cad-overlay" id="navcad-l"></svg>
+      </div>
+    </div>
+
+    <div class="surf" id="surf-dark">
+      <div class="surf-head"><span>DARK · 76PX &amp; 26PX</span><span id="meta-d"></span></div>
+      <div class="hero-stage with-grid dark" id="stage-d">
+        <div id="hero-d"></div>
+        <svg class="cad-overlay" id="cad-d"></svg>
+      </div>
+      <div class="nav-mock" id="navwrap-d">
+        <div id="nav-d"></div>
+        <span id="nav-pill-d" style="font:600 9.5px/1 var(--ui-mono);position:relative;z-index:3;padding:3px 6px;border-radius:4px">● Nav 26px</span>
+        <svg class="cad-overlay" id="navcad-d"></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="fonts-panel">
+    <div class="eyebrow" id="fonts-eyebrow">CURATED TYPEFACE CANDIDATES · CLICK TO LOAD</div>
+    <div class="font-grid" id="font-grid"></div>
+  </div>
+</div>
+
+<script>
+/*
+  Inject JSON via `.replace("__PAYLOAD__", json.dumps(payload))`.
+  Supported PAYLOAD keys:
+    eyebrow, title, subtitle, word, accent, googleFontsHref,
+    secondaryText, secondarySub, secondaryFont, secondaryLabel, secondaryModes: [{id, label}],
+    surfaces: { light: {bg, fg, muted, border}, dark: {bg, fg, muted, border} },
+    defaults: { ratio, weight, gap, tracking, yOff, symbolH, symbolHMin, symbolHMax, scaleY },
+    landmarks256: { outerTop, innerTop, center, innerFloor, outerBottom, symbolRightX },
+    landmarkLabels: { outerTop, innerTop, center, innerFloor, outerBottom },
+    markSvg: { light: "<svg ...>...</svg>", dark: "<svg ...>...</svg>" },
+    fonts: [{ id, name, css, extraCss, tag, note, w, trk, ratio }]
+  Optional JS hooks for parametric marks:
+    window.BRAND_CRAFT_LOCKUP_MARK(theme, sizePx, symbolH, state, PAYLOAD)
+    window.BRAND_CRAFT_LANDMARKS(symbolH, PAYLOAD)
+*/
+const PAYLOAD = __PAYLOAD__;
+
+(function initLockupWorkbench() {
+  const HERO_STAGE_H = 104;
+  const HERO_MARK_PX = 76;
+  const HERO_PAD_X = 8;
+  const NAV_STAGE_H = 44;
+  const NAV_MARK_PX = 26;
+  const NAV_PAD_X = 12;
+
+  const word = PAYLOAD.word || "brand";
+  const accent = PAYLOAD.accent || "";
+  if (accent) {
+    document.documentElement.style.setProperty("--ui-accent", accent);
+    document.getElementById("leg-center").style.background = accent;
+  }
+  if (PAYLOAD.googleFontsHref) {
+    const gf = document.createElement("link");
+    gf.rel = "stylesheet";
+    gf.href = PAYLOAD.googleFontsHref;
+    document.head.appendChild(gf);
+  }
+  if (PAYLOAD.eyebrow) document.getElementById("brand-eyebrow").textContent = PAYLOAD.eyebrow;
+  if (PAYLOAD.subtitle) document.getElementById("brand-sub").innerHTML = PAYLOAD.subtitle;
+  if (PAYLOAD.fontsEyebrow) document.getElementById("fonts-eyebrow").textContent = PAYLOAD.fontsEyebrow;
+
+  const surfLight = Object.assign(
+    { bg: "#f2f3f8", fg: "#1b1c24", muted: "#5f5b6b", border: "#d7d4de" },
+    PAYLOAD.surfaces?.light || {}
+  );
+  const surfDark = Object.assign(
+    { bg: "#161826", fg: "#e9e9ed", muted: "#9a9aa6", border: "#32354a" },
+    PAYLOAD.surfaces?.dark || {}
+  );
+
+  const elSurfL = document.getElementById("surf-light");
+  elSurfL.style.background = surfLight.bg;
+  elSurfL.style.color = surfLight.fg;
+  elSurfL.style.borderColor = surfLight.border;
+  const navPillL = document.getElementById("nav-pill-l");
+  navPillL.style.color = accent || surfLight.muted;
+  navPillL.style.background = surfLight.bg;
+
+  const elSurfD = document.getElementById("surf-dark");
+  elSurfD.style.background = surfDark.bg;
+  elSurfD.style.color = surfDark.fg;
+  elSurfD.style.borderColor = surfDark.border;
+  const navPillD = document.getElementById("nav-pill-d");
+  navPillD.style.color = accent || surfDark.muted;
+  navPillD.style.background = surfDark.bg;
+
+  const defs = Object.assign(
+    {
+      ratio: 64,
+      weight: 600,
+      gap: 15,
+      tracking: 0,
+      yOff: 0,
+      symbolH: 198,
+      symbolHMin: 160,
+      symbolHMax: 224,
+      scaleY: 100,
+    },
+    PAYLOAD.defaults || {}
+  );
+
+  const slSh = document.getElementById("sl-sh");
+  slSh.min = String(defs.symbolHMin);
+  slSh.max = String(defs.symbolHMax);
+
+  const fonts = Array.isArray(PAYLOAD.fonts) && PAYLOAD.fonts.length
+    ? PAYLOAD.fonts
+    : [
+        {
+          id: "default-serif",
+          name: "Newsreader",
+          css: "'Newsreader', Georgia, serif",
+          extraCss: "font-optical-sizing:none;",
+          tag: "Editorial Serif",
+          note: "Modulated thick-to-thin strokes echo calligraphic brushwork.",
+          w: defs.weight,
+          trk: defs.tracking,
+          ratio: defs.ratio,
+        },
+        {
+          id: "default-sans",
+          name: "Inter",
+          css: "'Inter', system-ui, sans-serif",
+          extraCss: "",
+          tag: "UI Control",
+          note: "Clean Kiso UI sans baseline for comparison at 26px navbar height.",
+          w: 600,
+          trk: -0.02,
+          ratio: 60,
+        },
+      ];
+
+  const secondaryModes = Array.isArray(PAYLOAD.secondaryModes) ? PAYLOAD.secondaryModes : [];
+  const state = {
+    fontId: fonts[0].id,
+    customFont: null,
+    cardsDark: false,
+    grid: true,
+    secondary: secondaryModes[0]?.id || "none",
+    ratio: fonts[0].ratio ?? defs.ratio,
+    weight: fonts[0].w ?? defs.weight,
+    gap: defs.gap,
+    tracking: fonts[0].trk ?? defs.tracking,
+    yOff: defs.yOff,
+    symbolH: defs.symbolH,
+    scaleY: defs.scaleY,
+    inkPresetPx: 0,
+    opticalPresetPx: 0,
+  };
+
+  if (secondaryModes.length > 1) {
+    const wrap = document.getElementById("secondary-wrap");
+    wrap.style.display = "block";
+    if (PAYLOAD.secondaryLabel) document.getElementById("secondary-label").textContent = PAYLOAD.secondaryLabel;
+    const tabs = document.getElementById("secondary-tabs");
+    for (const m of secondaryModes) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "tab";
+      b.textContent = m.label;
+      b.dataset.id = m.id;
+      b.onclick = () => {
+        state.secondary = m.id;
+        render();
+      };
+      tabs.appendChild(b);
+    }
+  }
+
+  const measureCanvas = document.createElement("canvas");
+  const measureCtx = measureCanvas.getContext("2d");
+
+  function computeLandmarks(symbolH) {
+    if (typeof window.BRAND_CRAFT_LANDMARKS === "function") {
+      return window.BRAND_CRAFT_LANDMARKS(symbolH, PAYLOAD);
+    }
+    const baseH = defs.symbolH || 198;
+    const scale = symbolH / baseH;
+    const lm = Object.assign(
+      {
+        outerTop: (256 - baseH) / 2,
+        innerTop: (256 - baseH) / 2 + 16,
+        center: 128,
+        innerFloor: 256 - (256 - baseH) / 2 - 16,
+        outerBottom: 256 - (256 - baseH) / 2,
+        symbolRightX: 238,
+      },
+      PAYLOAD.landmarks256 || {}
+    );
+    const scaleAboutMid = (y) => 128 + (y - 128) * scale;
+    return {
+      outerTop: scaleAboutMid(lm.outerTop),
+      innerTop: scaleAboutMid(lm.innerTop),
+      center: lm.center ?? 128,
+      innerFloor: scaleAboutMid(lm.innerFloor),
+      outerBottom: scaleAboutMid(lm.outerBottom),
+      symbolRightX: lm.symbolRightX ?? 238,
+    };
+  }
+
+  function renderMark(theme, sizePx, symbolH) {
+    if (typeof window.BRAND_CRAFT_LOCKUP_MARK === "function") {
+      return window.BRAND_CRAFT_LOCKUP_MARK(theme, sizePx, symbolH, state, PAYLOAD);
+    }
+    const customSvg = PAYLOAD.markSvg?.[theme] || PAYLOAD.markSvg?.light;
+    if (customSvg) {
+      const baseH = defs.symbolH || 198;
+      const sy = (symbolH / baseH).toFixed(4);
+      const transformStyle = Math.abs(symbolH - baseH) > 0.2 ? `transform:scaleY(${sy});transform-origin:center;` : "";
+      return `<span style="display:inline-flex;width:${sizePx}px;height:${sizePx}px;flex:none;${transformStyle}">${customSvg
+        .replace(/<svg\b([^>]*)>/i, (m, attrs) => {
+          const cleaned = attrs.replace(/\s(?:width|height)=["'][^"']*["']/gi, "");
+          return `<svg${cleaned} width="${sizePx}" height="${sizePx}" style="display:block;width:100%;height:100%">`;
+        })}</span>`;
+    }
+    const isDark = theme === "dark";
+    const plate = isDark ? "#1c1e2c" : "#ffffff";
+    const ring = isDark ? "#8f919f" : "#5348ab";
+    const glyph = accent || (isDark ? "#b4a9e6" : "#5348ab");
+    const topY = ((256 - symbolH) / 2).toFixed(2);
+    const inY = ((256 - symbolH) / 2 + 16).toFixed(2);
+    const inH = Math.max(40, symbolH - 32).toFixed(2);
+    const r = Math.max(18, Math.min(52, symbolH * 0.24)).toFixed(2);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 256 256" style="display:block;flex:none">
+      <rect x="20" y="${topY}" width="216" height="${symbolH}" rx="44" fill="${plate}" stroke="${ring}" stroke-width="8"/>
+      <rect x="36" y="${inY}" width="184" height="${inH}" rx="28" fill="none" stroke="${ring}" stroke-opacity="0.32" stroke-width="4"/>
+      <circle cx="128" cy="128" r="${r}" fill="none" stroke="${glyph}" stroke-width="18"/>
+    </svg>`;
+  }
+
+  function measureInkPresets(fontObj) {
+    if (!measureCtx) return { inkY: 0, opticalY: 0, asc: 0, desc: 0, fontAsc: 0, fontDesc: 0 };
+    const heroFontPx = HERO_MARK_PX * (state.ratio / 100) * (state.scaleY / 100);
+    measureCtx.font = `${state.weight} ${heroFontPx.toFixed(2)}px ${fontObj.css}`;
+    const m = measureCtx.measureText(word);
+    const mx = measureCtx.measureText("x");
+
+    const asc = m.actualBoundingBoxAscent ?? heroFontPx * 0.72;
+    const desc = m.actualBoundingBoxDescent ?? 0;
+    const xAsc = mx.actualBoundingBoxAscent ?? asc * 0.68;
+    const fontAsc = m.fontBoundingBoxAscent ?? heroFontPx * 0.8;
+    const fontDesc = m.fontBoundingBoxDescent ?? heroFontPx * 0.2;
+
+    // Distance from CSS inline box vertical midpoint down to alphabetic baseline is (fontAsc - fontDesc)/2.
+    // True ink midpoint relative to baseline is -(asc - desc)/2.
+    // Required downward shift yOff to center true ink on symbol midpoint (128):
+    const rawInkY = ((asc - desc) - (fontAsc - fontDesc)) / 2;
+    const xWeightedAsc = 0.78 * asc + 0.22 * xAsc;
+    const rawOpticalY = ((xWeightedAsc - desc) - (fontAsc - fontDesc)) / 2;
+
+    const snapHalf = (v) => Math.round(v * 2) / 2;
+    return {
+      inkY: snapHalf(rawInkY),
+      opticalY: snapHalf(rawOpticalY),
+      asc,
+      desc,
+      fontAsc,
+      fontDesc,
+    };
+  }
+
+  function renderLockup(fontObj, theme, markPx, secMode) {
+    const surf = theme === "dark" ? surfDark : surfLight;
+    const scaleFactor = markPx / HERO_MARK_PX;
+    const fontPx = Math.round(markPx * (state.ratio / 100) * 10) / 10;
+    const gapPx = Math.round(state.gap * scaleFactor * 10) / 10;
+    const yShift = Math.round(state.yOff * scaleFactor * 100) / 100;
+    const sy = (state.scaleY / 100).toFixed(3);
+    const secFont = PAYLOAD.secondaryFont || "var(--ui-sans)";
+    const secText = PAYLOAD.secondaryText || "";
+    const secSub = PAYLOAD.secondarySub || secText;
+    const badgeColor = accent || surf.fg;
+
+    const wmCore = `<span class="wm-text" style="font-family:${fontObj.css};${fontObj.extraCss || ""}font-weight:${state.weight};font-size:${fontPx}px;letter-spacing:${state.tracking}em;color:${surf.fg};transform:scaleY(${sy})">${word}</span>`;
+
+    let rightSide = `<span class="wm-text" style="font-family:${fontObj.css};${fontObj.extraCss || ""}font-weight:${state.weight};font-size:${fontPx}px;letter-spacing:${state.tracking}em;color:${surf.fg};transform:translateY(${yShift}px) scaleY(${sy})">${word}</span>`;
+
+    if (secText && secMode === "inline") {
+      const kPx = Math.max(9, Math.round(fontPx * 0.42));
+      rightSide = `<div style="display:inline-flex;align-items:baseline;gap:${Math.max(5, Math.round(fontPx * 0.22))}px;transform:translateY(${yShift}px)">
+        ${wmCore}
+        <span style="font-family:${secFont};font-weight:600;font-size:${kPx}px;letter-spacing:0.08em;color:${surf.muted}">${secText}</span>
+      </div>`;
+    } else if (secText && (secMode === "seal" || secMode === "hanko")) {
+      const hPx = Math.max(8, Math.round(fontPx * 0.32));
+      const pad = Math.max(2, Math.round(fontPx * 0.08));
+      const chars = Array.from(secText).map((ch) => `<span>${ch}</span>`).join("");
+      rightSide = `<div style="display:inline-flex;align-items:center;gap:${Math.max(6, Math.round(fontPx * 0.22))}px;transform:translateY(${yShift}px)">
+        ${wmCore}
+        <span style="display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;padding:${pad}px ${pad + 1}px;border:1.5px solid ${badgeColor};border-radius:3px;color:${badgeColor};font-family:${secFont};font-weight:700;font-size:${hPx}px">${chars}</span>
+      </div>`;
+    } else if (secSub && secMode === "sub") {
+      const kPx = Math.max(8, Math.round(fontPx * 0.30));
+      rightSide = `<div style="display:inline-flex;flex-direction:column;gap:2px;transform:translateY(${yShift}px)">
+        ${wmCore}
+        <span style="font-family:${secFont};font-weight:600;font-size:${kPx}px;letter-spacing:0.2em;color:${surf.muted}">${secSub}</span>
+      </div>`;
+    }
+
+    return `<div class="lockup-inner" style="gap:${gapPx}px">${renderMark(theme, markPx, state.symbolH)}${rightSide}</div>`;
+  }
+
+  function renderCadOverlay(svgEl, theme, stageH, markPx, padX, showLabels) {
+    if (!state.grid) {
+      svgEl.innerHTML = "";
+      return;
+    }
+    const isDark = theme === "dark";
+    const lm = computeLandmarks(state.symbolH);
+    const lbls = Object.assign(
+      {
+        outerTop: "outer top",
+        innerTop: "inner top",
+        center: "center",
+        innerFloor: "inner floor",
+        outerBottom: "outer bottom",
+      },
+      PAYLOAD.landmarkLabels || {}
+    );
+    const markTop = (stageH - markPx) / 2;
+    const mapY = (y256) => (markTop + (y256 / 256) * markPx).toFixed(2);
+
+    const yTop = mapY(lm.outerTop);
+    const yIn = mapY(lm.innerTop);
+    const yMid = mapY(lm.center);
+    const yFloor = mapY(lm.innerFloor);
+    const yBot = mapY(lm.outerBottom);
+
+    const scaleFactor = markPx / HERO_MARK_PX;
+    const gapPx = state.gap * scaleFactor;
+    const xSymRight = (padX + markPx * ((lm.symbolRightX ?? 240) / 256)).toFixed(2);
+    const xTextStart = (padX + markPx + gapPx).toFixed(2);
+
+    const cOuter = isDark ? "rgba(180,172,151,0.48)" : "rgba(92,85,70,0.45)";
+    const cInner = isDark ? "rgba(45,212,191,0.68)" : "rgba(13,148,136,0.68)";
+    const cMid = accent || "#ef4444";
+    const cVert = "rgba(239,68,68,0.40)";
+
+    let markup = `
+      <line x1="0" y1="${yTop}" x2="100%" y2="${yTop}" stroke="${cOuter}" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="0" y1="${yIn}" x2="100%" y2="${yIn}" stroke="${cInner}" stroke-width="1" stroke-dasharray="4 3"/>
+      <line x1="0" y1="${yMid}" x2="100%" y2="${yMid}" stroke="${cMid}" stroke-opacity="0.75" stroke-width="1" stroke-dasharray="5 3"/>
+      <line x1="0" y1="${yFloor}" x2="100%" y2="${yFloor}" stroke="${cInner}" stroke-width="1" stroke-dasharray="4 3"/>
+      <line x1="0" y1="${yBot}" x2="100%" y2="${yBot}" stroke="${cOuter}" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="${xSymRight}" y1="${markTop.toFixed(1)}" x2="${xSymRight}" y2="${(markTop + markPx).toFixed(1)}" stroke="${cVert}" stroke-width="1" stroke-dasharray="2 2"/>
+      <line x1="${xTextStart}" y1="${markTop.toFixed(1)}" x2="${xTextStart}" y2="${(markTop + markPx).toFixed(1)}" stroke="${cVert}" stroke-width="1" stroke-dasharray="2 2"/>
+    `;
+
+    if (showLabels) {
+      const lblOuter = isDark ? "#b4ac97" : "#5e5748";
+      const lblInner = isDark ? "#5eead4" : "#0f766e";
+      markup += `
+        <text x="99%" y="${(parseFloat(yTop) - 3.5).toFixed(1)}" text-anchor="end" fill="${lblOuter}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.outerTop}</text>
+        <text x="99%" y="${(parseFloat(yIn) + 8.5).toFixed(1)}" text-anchor="end" fill="${lblInner}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.innerTop}</text>
+        <text x="99%" y="${(parseFloat(yMid) - 3).toFixed(1)}" text-anchor="end" fill="${cMid}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">${lbls.center}</text>
+        <text x="99%" y="${(parseFloat(yFloor) - 3).toFixed(1)}" text-anchor="end" fill="${lblInner}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.innerFloor}</text>
+        <text x="99%" y="${(parseFloat(yBot) + 9).toFixed(1)}" text-anchor="end" fill="${lblOuter}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.outerBottom}</text>
+      `;
+    }
+    svgEl.innerHTML = markup;
+  }
+
+  function fmtSigned(v) {
+    if (Math.abs(v) < 0.01) return "0 px";
+    return (v > 0 ? "+" : "") + String(v) + " px";
+  }
+
+  function syncControls() {
+    document.getElementById("sl-ratio").value = String(state.ratio);
+    document.getElementById("val-ratio").textContent = state.ratio + "%";
+    document.getElementById("sl-wght").value = String(state.weight);
+    document.getElementById("val-wght").textContent = String(state.weight);
+    document.getElementById("sl-gap").value = String(state.gap);
+    document.getElementById("val-gap").textContent = state.gap + " px";
+    document.getElementById("sl-trk").value = String(state.tracking);
+    const trkStr = Math.abs(state.tracking) < 0.0001
+      ? "0em"
+      : state.tracking.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + "em";
+    document.getElementById("val-trk").textContent = trkStr;
+
+    document.getElementById("sl-yoff").value = String(state.yOff);
+    document.getElementById("val-yoff").textContent = fmtSigned(state.yOff);
+    document.getElementById("sl-sh").value = String(state.symbolH);
+    document.getElementById("val-sh").textContent = String(state.symbolH);
+    document.getElementById("sl-sy").value = String(state.scaleY);
+    document.getElementById("val-sy").textContent = state.scaleY + "%";
+  }
+
+  for (const [id, key] of [
+    ["sl-ratio", "ratio"],
+    ["sl-wght", "weight"],
+    ["sl-gap", "gap"],
+    ["sl-trk", "tracking"],
+    ["sl-yoff", "yOff"],
+    ["sl-sh", "symbolH"],
+    ["sl-sy", "scaleY"],
+  ]) {
+    document.getElementById(id).oninput = (e) => {
+      state[key] = parseFloat(e.target.value);
+      syncControls();
+      render();
+    };
+  }
+
+  for (const btn of document.querySelectorAll("[data-ypreset]")) {
+    btn.onclick = () => {
+      state.yOff = parseFloat(btn.dataset.ypreset);
+      syncControls();
+      render();
+    };
+  }
+
+  document.getElementById("btn-grid").onclick = (e) => {
+    state.grid = !state.grid;
+    e.currentTarget.setAttribute("aria-pressed", String(state.grid));
+    e.currentTarget.textContent = state.grid ? "CAD Grid: ON" : "Clean (Grid OFF)";
+    render();
+  };
+
+  document.getElementById("btn-reset").onclick = () => {
+    state.ratio = defs.ratio;
+    state.weight = defs.weight;
+    state.gap = defs.gap;
+    state.tracking = defs.tracking;
+    state.yOff = defs.yOff;
+    state.symbolH = defs.symbolH;
+    state.scaleY = defs.scaleY;
+    syncControls();
+    render();
+  };
+
+  document.getElementById("btn-theme-cards").onclick = (e) => {
+    state.cardsDark = !state.cardsDark;
+    e.currentTarget.textContent = "Cards: " + (state.cardsDark ? "Dark" : "Light");
+    render();
+  };
+
+  function loadCustomGoogleFont() {
+    const raw = document.getElementById("gf-input").value.trim();
+    if (!raw) return;
+    const famParam = raw.replace(/\s+/g, "+") + ":wght@400;500;600;700;800";
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = `https://fonts.googleapis.com/css2?family=${famParam}&display=swap`;
+    document.head.appendChild(link);
+    state.customFont = {
+      id: "custom",
+      name: raw + " (Google Fonts)",
+      css: `'${raw}', sans-serif`,
+      extraCss: "",
+    };
+    state.fontId = "custom";
+    render();
+    if (document.fonts?.load) {
+      document.fonts.load(`${state.weight} 48px '${raw}'`).then(() => render()).catch(() => {});
+    }
+    setTimeout(render, 300);
+  }
+  document.getElementById("gf-load").onclick = loadCustomGoogleFont;
+  document.getElementById("gf-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadCustomGoogleFont();
+  });
+
+  function render() {
+    const activeFont = (state.fontId === "custom" && state.customFont)
+      ? state.customFont
+      : (fonts.find((f) => f.id === state.fontId) || fonts[0]);
+
+    const ink = measureInkPresets(activeFont);
+    state.inkPresetPx = ink.inkY;
+    state.opticalPresetPx = ink.opticalY;
+
+    const btnOpt = document.getElementById("preset-optical");
+    const btnInk = document.getElementById("preset-ink");
+    btnOpt.dataset.ypreset = String(ink.opticalY);
+    btnOpt.textContent = `Optical Ink (${fmtSigned(ink.opticalY)})`;
+    btnInk.dataset.ypreset = String(ink.inkY);
+    btnInk.textContent = `True Ink Center (${fmtSigned(ink.inkY)})`;
+
+    for (const btn of document.querySelectorAll("[data-ypreset]")) {
+      const pv = parseFloat(btn.dataset.ypreset);
+      btn.setAttribute("aria-selected", String(Math.abs(state.yOff - pv) < 0.06));
+    }
+
+    document.getElementById("ink-readout").textContent =
+      `Canvas measureText("${word}") @ 76px hero: ink ascent ${ink.asc.toFixed(1)}px · ink descent ${ink.desc.toFixed(1)}px · font box ${ink.fontAsc.toFixed(1)}/${ink.fontDesc.toFixed(1)}px`;
+
+    const yLbl = Math.abs(state.yOff) < 0.01 ? "Y 0px" : `Y ${state.yOff > 0 ? "+" : ""}${state.yOff}px`;
+    document.getElementById("active-title").textContent =
+      PAYLOAD.title || `${activeFont.name} · ${state.ratio}% · Gap ${state.gap}px · ${yLbl}`;
+    document.getElementById("meta-l").textContent = `${activeFont.name} ${state.weight} · ${yLbl}`;
+    document.getElementById("meta-d").textContent = `${activeFont.name} ${state.weight} · ${yLbl}`;
+
+    const secTabs = document.getElementById("secondary-tabs");
+    for (const b of secTabs.children) {
+      b.setAttribute("aria-selected", String(b.dataset.id === state.secondary));
+    }
+
+    document.getElementById("stage-l").classList.toggle("with-grid", state.grid);
+    document.getElementById("stage-d").classList.toggle("with-grid", state.grid);
+    document.getElementById("cad-legend").style.opacity = state.grid ? "0.88" : "0.35";
+
+    document.getElementById("hero-l").innerHTML = renderLockup(activeFont, "light", HERO_MARK_PX, state.secondary);
+    document.getElementById("hero-d").innerHTML = renderLockup(activeFont, "dark", HERO_MARK_PX, state.secondary);
+    document.getElementById("nav-l").innerHTML = renderLockup(activeFont, "light", NAV_MARK_PX, state.secondary);
+    document.getElementById("nav-d").innerHTML = renderLockup(activeFont, "dark", NAV_MARK_PX, state.secondary);
+
+    renderCadOverlay(document.getElementById("cad-l"), "light", HERO_STAGE_H, HERO_MARK_PX, HERO_PAD_X, true);
+    renderCadOverlay(document.getElementById("cad-d"), "dark", HERO_STAGE_H, HERO_MARK_PX, HERO_PAD_X, true);
+    renderCadOverlay(document.getElementById("navcad-l"), "light", NAV_STAGE_H, NAV_MARK_PX, NAV_PAD_X, false);
+    renderCadOverlay(document.getElementById("navcad-d"), "dark", NAV_STAGE_H, NAV_MARK_PX, NAV_PAD_X, false);
+
+    const fg = document.getElementById("font-grid");
+    fg.innerHTML = "";
+    const cardSurf = state.cardsDark ? surfDark : surfLight;
+    for (const f of fonts) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "f-card";
+      card.style.background = cardSurf.bg;
+      card.style.color = cardSurf.fg;
+      card.style.borderColor = f.id === state.fontId ? (accent || "var(--ui-accent)") : cardSurf.border;
+      card.setAttribute("aria-selected", String(f.id === state.fontId));
+      const fRatio = f.ratio ?? defs.ratio;
+      const fWeight = f.w ?? defs.weight;
+      const fTrk = f.trk ?? defs.tracking;
+      card.innerHTML = `
+        <div class="f-top">
+          <span class="f-name">${f.name}</span>
+          <span class="f-tag">${f.tag || ""}</span>
+        </div>
+        <div style="padding:2px 0">
+          <div style="display:inline-flex;align-items:center;gap:10px">
+            ${renderMark(state.cardsDark ? "dark" : "light", 44, state.symbolH)}
+            <span class="wm-text" style="font-family:${f.css};${f.extraCss || ""}font-weight:${fWeight};font-size:${Math.round((44 * fRatio) / 100)}px;letter-spacing:${fTrk}em;color:${cardSurf.fg}">${word}</span>
+          </div>
+        </div>
+        <div class="f-note">${f.note || ""}</div>
+      `;
+      card.onclick = () => {
+        state.fontId = f.id;
+        state.weight = fWeight;
+        state.tracking = fTrk;
+        state.ratio = fRatio;
+        syncControls();
+        render();
+      };
+      fg.appendChild(card);
+    }
+  }
+
+  syncControls();
+  render();
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => render()).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
