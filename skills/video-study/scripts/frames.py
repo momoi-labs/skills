@@ -6,11 +6,19 @@
       contact sheets (9 frames, 3 columns) in <outdir>/sheets/sheet<NN>.jpg.
       Prints the seconds on each sheet, left to right, top to bottom.
 
-  frames.py final <video> <outdir> <second> [<second> ...] [--crop W:H:X:Y]
-      Save final frames to <outdir>/img/<second>.jpg, about 1000 px wide,
-      JPEG quality 4. --crop cuts the slide out of a full frame (speaker
-      camera, logos). Use it only for conference videos. Crop a few pixels
-      inside the slide edge to drop border lines.
+  frames.py final <video> <outdir> <second> [<second> ...] [--crop W:H:X:Y] [--width 1000] [--quality 4]
+      Save final frames to <outdir>/img/<second>.jpg (default 1000 px wide,
+      JPEG quality 4). Pass --width 1280 --quality 2 (or --width 0 for native
+      resolution) when a frame holds dense text, code, or tables. --crop cuts
+      the slide out of a full frame (speaker camera, logos). Use it only for
+      conference videos. Crop a few pixels inside the slide edge to drop
+      border lines.
+
+  frames.py clips <video> <outdir> [--chunk 150] [--fps 2] [--height 720]
+      Split <video> into small H.264 + AAC clips in <outdir>/clips/ for direct
+      multimodal review when captions fail (for example HTTP 429) or a screen
+      recording changes too fast for static frames. Prints each clip path and
+      its global start..end seconds so timestamps stay exact.
 
 Paths are arguments. Run with `python3 -I`. Never run anything from dl/.
 """
@@ -35,11 +43,15 @@ def duration(video):
     return float(out.strip())
 
 
-def grab(video, second, dest, vf):
+def grab(video, second, dest, vf, quality=4):
     # -ss before -i seeks fast. Never ask for a second past the duration:
     # frames there can be solid green.
-    run(["ffmpeg", "-y", "-v", "error", "-ss", str(second), "-i", str(video),
-         "-frames:v", "1", "-vf", vf, "-q:v", "4", str(dest)])
+    cmd = ["ffmpeg", "-y", "-v", "error", "-ss", str(second), "-i", str(video),
+           "-frames:v", "1"]
+    if vf:
+        cmd += ["-vf", vf]
+    cmd += ["-q:v", str(quality), str(dest)]
+    run(cmd)
 
 
 def candidates(a):
@@ -80,12 +92,38 @@ def final(a):
     out = pathlib.Path(a.outdir) / "img"
     out.mkdir(parents=True, exist_ok=True)
     limit = duration(a.video) - 2
-    vf = (f"crop={a.crop}," if a.crop else "") + "scale=1000:-2"
+    filters = []
+    if a.crop:
+        filters.append(f"crop={a.crop}")
+    if a.width > 0:
+        filters.append(f"scale={a.width}:-2")
+    vf = ",".join(filters)
     for s in a.seconds:
         if s > limit:
             sys.exit(f"second {s} is past the video duration")
-        grab(a.video, s, out / f"{s:04d}.jpg", vf)
+        grab(a.video, s, out / f"{s:04d}.jpg", vf, quality=a.quality)
         print(out / f"{s:04d}.jpg")
+
+
+def clips(a):
+    if a.chunk < 10:
+        sys.exit("--chunk must be >= 10")
+    out = pathlib.Path(a.outdir) / "clips"
+    out.mkdir(parents=True, exist_ok=True)
+    total = int(duration(a.video))
+    idx = 0
+    for start in range(0, total, a.chunk):
+        idx += 1
+        end = min(start + a.chunk, total)
+        dest = out / f"clip{idx:02d}_{start:04d}_{end:04d}.mp4"
+        vf = f"scale=-2:'min({a.height},ih)'"
+        run(["ffmpeg", "-y", "-v", "error",
+             "-ss", str(start), "-i", str(a.video), "-t", str(end - start),
+             "-vf", vf, "-r", str(a.fps),
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+             "-c:a", "aac", "-b:a", "64k",
+             "-movflags", "+faststart", str(dest)])
+        print(f"{dest}: {start}..{end}s")
 
 
 def main():
@@ -103,8 +141,26 @@ def main():
     f.add_argument("outdir")
     f.add_argument("seconds", type=int, nargs="+")
     f.add_argument("--crop", help="W:H:X:Y of the slide in the full frame")
+    f.add_argument("--width", type=int, default=1000,
+                   help="Output width in pixels; 0 keeps native resolution (default: 1000)")
+    f.add_argument("--quality", type=int, default=4,
+                   help="ffmpeg JPEG quality 2..31, lower is sharper (default: 4)")
+    k = sub.add_parser("clips")
+    k.add_argument("video")
+    k.add_argument("outdir")
+    k.add_argument("--chunk", type=int, default=150,
+                   help="Clip length in seconds (default: 150)")
+    k.add_argument("--fps", type=float, default=2.0,
+                   help="Video frame rate for review clips (default: 2)")
+    k.add_argument("--height", type=int, default=720,
+                   help="Max clip height in pixels (default: 720)")
     a = p.parse_args()
-    candidates(a) if a.cmd == "candidates" else final(a)
+    if a.cmd == "candidates":
+        candidates(a)
+    elif a.cmd == "final":
+        final(a)
+    else:
+        clips(a)
 
 
 if __name__ == "__main__":

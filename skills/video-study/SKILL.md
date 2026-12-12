@@ -1,21 +1,33 @@
 ---
 name: video-study
-description: Turn a video (YouTube or any yt-dlp URL) into an ADHD-friendly HTML study guide built from its transcript, focused on what the user wants to learn. Use when the user shares a video link and asks for a summary, transcript, explanation, or help understanding its concepts.
-argument-hint: "Video URL, plus what you want to learn from it"
+description: Turn a video (YouTube or any yt-dlp URL) into an ADHD-friendly HTML study guide (or Markdown when requested) built from its transcript and screenshots, with an opt-in deep engineering mode that inspects on-screen artifacts, researches cited references, and adds a critical evaluation. Use when the user shares a video link and asks for a summary, deep dive, transcript, explanation, or help understanding its concepts.
+argument-hint: "Video URL, plus what you want to learn (add 'detailed' for deep mode, 'markdown' for chat output)"
 ---
 
 # Video Study
 
-Video Study turns a video into one self-contained HTML page. The reader gets
-the answer to their question in seconds and jumps to the exact minute only
-when they want to watch. The page replaces sitting through the whole video.
+Video Study turns a video into one self-contained HTML page (or Markdown when
+explicitly requested). The reader gets the answer to their question in seconds
+and jumps to the exact minute only when they want to watch. The page replaces
+sitting through the whole video.
 
-## 1. Pin the focus
+## 1. Pin the focus, depth, and format
 
-Read from the request what the user wants out of the video (for example "the
-models for building websites"). That focus drives the TL;DR and the first
-section. When the request names no focus, summarize the whole video and do
-not ask.
+Read three things from the request without asking unless genuinely ambiguous:
+
+- **Focus:** what the user wants out of the video (for example "the models for
+  building websites"). That focus drives the TL;DR and the first section. When
+  the request names no focus, cover the whole video.
+- **Depth:** `quick` by default. Switch to `deep` only when the user asks for a
+  thorough or detailed study (for example "detalhado", "a fundo", "todas as
+  telas", "revisão de engenharia", "pesquisar referências", "deep dive", or
+  "full breakdown"). In `deep` mode, read
+  [references/deep-mode.md](references/deep-mode.md) before step 2 and apply
+  its richer capture, screen-only extraction, web research, and critical
+  engineering evaluation steps. Never turn `deep` mode on silently.
+- **Format:** `html` by default (`video-<id>/summary.html`). Switch to
+  `markdown` only when the user explicitly asks for Markdown or an in-chat
+  summary (for example "em markdown", "aqui no chat", "sem HTML").
 
 ## 2. Fetch the video and transcript
 
@@ -32,12 +44,20 @@ anything from `dl/`.
    `yt-dlp -q --write-subs --write-auto-subs --sub-langs <lang> --sub-format json3 --write-description -f "bv*[height<=1080]+ba/b" -o "dl/video.%(ext)s" <url>`.
 4. Build the transcript with the bundled script:
    `python3 -I <skill-dir>/scripts/transcript.py dl/video.<lang>.json3 transcript.txt`.
-   Each line holds 30 seconds of speech and starts with its timestamp.
-5. No captions at all: download the audio and transcribe it with a local
-   tool such as `whisper-cli` or `faster-whisper`. If none is installed, stop
-   and ask the user which tool to install.
+   Each line holds 30 seconds of speech and starts with its timestamp (pass
+   `--block 15` in `deep` mode for finer timestamps).
+5. Captions missing or blocked (for example YouTube `HTTP 429`):
+   - If your client can inspect video files directly, split the video into
+     compact low-fps review clips with
+     `python3 -I <skill-dir>/scripts/frames.py clips dl/video.<ext> . --chunk 150 --fps 2`
+     and inspect them in order (using each clip's printed global start second
+     for timestamps).
+   - Otherwise, transcribe the audio locally with `whisper-cli` or
+     `faster-whisper`. If none is installed, stop and ask the user which tool
+     to install.
 
-Done when `transcript.txt` covers the full duration of the video.
+Done when `transcript.txt` (or the full sequence of review clips) covers the
+full duration of the video.
 
 ## 3. Read the whole transcript
 
@@ -69,22 +89,35 @@ from `dl/`. Run the scripts with `python3 -I`.
    recordings, do not crop.
 4. Save the final frames, named by their second:
    `python3 -I <skill-dir>/scripts/frames.py final dl/video.<ext> . 140 160 --crop W:H:X:Y`.
-   They land in `img/<name>.jpg`, about 1000 px wide, JPEG quality 4. The name
-   is the second zero-padded to 4 digits: `140` becomes `img/0140.jpg`.
-5. Open a few final frames and check that each shows what you will caption.
+   They land in `img/<name>.jpg`, about 1000 px wide, JPEG quality 4. In `deep`
+   mode (or for dense code/terminal/table screens), pass `--width 1280 --quality 2`
+   (or `--width 0 --quality 2` for native resolution). The name is the second
+   zero-padded to 4 digits: `140` becomes `img/0140.jpg`.
+5. Open the final frames (every embedded frame in `deep` mode, or a sample in
+   `quick` mode) and check that each shows what you will caption.
 
 Done when each chosen frame is a real slide or screen that matches a topic.
 
-## 5. Write the page
+## 5. Write the guide
 
-Write `video-<id>/summary.src.html` from
-[references/template.html](references/template.html). Keep its CSS; replace
-the placeholders and follow the comments in the template. Embed each
-screenshot with `{{IMG:<name>}}` in the `src` of its `<img>`. The name is the
-second zero-padded to 4 digits, so `img/0140.jpg` is `{{IMG:0140}}`. Then build the
-self-contained page:
-`python3 -I <skill-dir>/scripts/embed.py .` writes `summary.html` and fails
-on a missing image or a leftover `{{` placeholder. Use this order:
+In `deep` mode, follow the extended structure, web-research provenance rules,
+and Critical Engineering Evaluation section in
+[references/deep-mode.md](references/deep-mode.md).
+
+- **Default (`html`):** write `video-<id>/summary.src.html` from
+  [references/template.html](references/template.html). Keep its CSS; replace
+  the placeholders and follow the comments in the template. Embed each
+  screenshot with `{{IMG:<name>}}` in the `src` of its `<img>`. The name is the
+  second zero-padded to 4 digits, so `img/0140.jpg` is `{{IMG:0140}}`. Escape
+  any literal `{{` in code blocks as `&#123;&#123;`. Then build the
+  self-contained page: `python3 -I <skill-dir>/scripts/embed.py .` writes
+  `summary.html` and fails on a missing image or a leftover `{{` placeholder.
+- **Opt-in (`markdown`):** write `video-<id>/summary.md` using the same section
+  order, Markdown image embeds pointing to absolute paths in `img/`, and
+  clickable timestamp links (`[MM:SS](https://youtu.be/<id>?t=<seconds>)`).
+  Skip `summary.src.html`, `summary.html`, and `embed.py`.
+
+Use this order in `quick` mode:
 
 1. **TL;DR** of three to five bullets. The first one answers the focus.
 2. **Focus section** with the time range worth watching, a comparison table
@@ -111,8 +144,9 @@ Writing rules:
 - **Every idea gets a timestamp button.** It links to `https://youtu.be/<id>?t=<seconds>`.
   Take the time from the transcript line where the idea starts.
 - **Report the speaker's opinion as theirs.** Write "the speaker says X is best", not
-  "X is best". Do not add facts that are not in the video. Mark your own
-  additions as yours.
+  "X is best". In `quick` mode, do not add facts that are not in the video; in
+  `deep` mode, label external research and your Critical Engineering Evaluation
+  explicitly as yours, never as the speaker's claims.
 - **Flag doubtful names.** When a caption looks like a misheard product or
   site name, say so next to it instead of guessing.
 - **Every figure gets a caption and a timestamp button.** Put figures next to
@@ -124,12 +158,17 @@ Writing rules:
   `good`, `warn`, and `bad` mark verdicts, and `<mark>` marks the single
   lesson of a section.
 
-Done when every claim about the focus appears in the page with its timestamp,
-the TL;DR alone answers the user's question, `summary.html` has no `{{`
-left, and the images are embedded.
+Done when every claim about the focus appears in the guide with its timestamp,
+the TL;DR alone answers the user's question, and for `html` output `summary.html`
+has no `{{` left and every image is embedded.
 
 ## 6. Deliver
 
-Open the file with `xdg-open` on Linux or `open` on macOS. Reply with the
-absolute path, the answer to the focus in three to six lines, and any doubtful
-names. Mention that the video, transcript, and frames sit in the same directory.
+- **`html` (default):** open `summary.html` with `xdg-open` on Linux or `open`
+  on macOS. Reply with the absolute path, the answer to the focus in three to
+  six lines, and any doubtful names. Mention that the video, transcript, and
+  frames sit in the same directory.
+- **`markdown` (opt-in):** do not open a browser. Reply with the full Markdown
+  guide (including inline screenshots via absolute paths), note the saved
+  `summary.md` path, and mention that the video, transcript, and frames sit in
+  the same directory.

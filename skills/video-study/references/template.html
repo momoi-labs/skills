@@ -61,6 +61,22 @@
   figure img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   figcaption { font-size: .85rem; color: var(--muted); margin-top: 6px; }
   .links li { margin-bottom: 6px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86em;
+         background: var(--line); padding: 1px 5px; border-radius: 5px; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+        padding: 14px 16px; overflow-x: auto; font-size: .86rem; line-height: 1.5; margin: 12px 0; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .eval { border-left: 5px solid var(--warn); }
+  .eval h2, .eval h3 { border: 0; margin-top: 0; padding-top: 0; }
+  .tag { display: inline-block; font-size: .74rem; font-weight: 600; letter-spacing: .02em;
+         padding: 1px 7px; border-radius: 999px; background: var(--line); color: var(--muted);
+         vertical-align: middle; margin-left: 4px; }
+  .matrix li { margin-bottom: 8px; }
+  .sig { display: inline-block; font-size: .78rem; font-weight: 700; padding: 1px 8px;
+         border-radius: 6px; margin-right: 6px; }
+  .sig-green { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+  .sig-yellow { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .sig-red { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
 </style>
 </head>
 <body>
@@ -146,10 +162,20 @@
   <p>{{SPEAKER_CONCLUSION}}</p>
 </div>
 
-<!-- Links: last list before the source note. Say which links come from the
-     video description and which you added from knowledge, and tell the reader
-     to verify the added ones. Never invent a URL. A URL from a slide counts
-     only when you read it on the slide. -->
+<!-- Optional (deep mode): Critical engineering evaluation and decision matrix.
+     Always label this box as the agent's independent analysis, never the
+     speaker's claim. Use .eval for the container, <pre><code> for commands or
+     configs captured from screens (escape literal opening double braces as
+     &#123;&#123; so embed.py does not mistake them for template placeholders),
+     and .sig-green / .sig-yellow / .sig-red inside ul.matrix for the decision
+     matrix. Drop this block in quick mode. -->
+
+<!-- Links: last list before the source note. In quick mode, use ul.links and
+     say which links come from the description and which you added from
+     knowledge. In deep mode, a 3-column table (Reference, Context, Link) with
+     .tag provenance labels (video / description / researched) works well.
+     Never invent a URL. A URL from a slide counts only when you read it on
+     the slide or verified it with web search. -->
 <h2 id="links">{{N}}. {{LINKS_HEADING}}</h2>
 <p class="note">{{WHICH_LINKS_COME_FROM_THE_DESCRIPTION_AND_WHICH_YOU_ADDED_VERIFY_THEM}}</p>
 <ul class="links">
