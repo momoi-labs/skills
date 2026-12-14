@@ -173,6 +173,9 @@ photo is cleared. A real product capture (`captures`) is labeled as a capture.
   reports a gap.
 - No current identity: leave out the `current` entry. Comparison turns off
   and says so.
+- A scene or screen asks for a lockup the entry lacks, or a built view
+  (`photos`, `type`, `product`) has no scenes, fonts or screens: that is a gap.
+  Leave the view out with `--views` when the study has no material for it.
 - Any gap: the build prints `GAP:` lines and `INCOMPLETE`. Do not call the
   comparison finished. Use `--require-complete` to fail the build instead.
 
