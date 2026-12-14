@@ -1,3 +1,4 @@
+import base64
 import json
 import shutil
 import subprocess
@@ -84,6 +85,57 @@ class Example(unittest.TestCase):
         self.assertIn("at least 4 of the 5 concept types", result.stdout)
         self.assertIn("V0 and V1 share concept, silhouette and font", result.stdout)
 
+    def test_broad_counts_font_families_not_ids(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        for f in data["fonts"]:
+            f["family"] = "Same Sans"
+        (self.study / "fam.json").write_text(json.dumps(data))
+        result = run(self.study / "fam.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("4 distinct primary font families, found 1", result.stdout)
+
+    def test_broad_rejects_identical_artwork(self):
+        art = self.study / "art"
+        (art / "spaced.svg").write_text((art / "a-mark.svg").read_text().replace("><", ">\n  <").replace(" ", "  "))
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["entries"][2]["art"]["mark"] = "art/a-mark.svg"
+        data["entries"][3]["art"]["mark"] = "art/spaced.svg"
+        (self.study / "same.json").write_text(json.dumps(data))
+        result = run(self.study / "same.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A and B use identical mark artwork", result.stdout)
+        self.assertIn("A and C use identical mark artwork", result.stdout)
+        self.assertIn("B and C use identical mark artwork", result.stdout)
+
+    def test_flags_need_real_booleans(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["entries"][1]["approved"] = "false"
+        (self.study / "str.json").write_text(json.dumps(data))
+        result = run(self.study / "str.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("entries[1].approved: expected true or false", result.stderr)
+        data["entries"][1]["approved"] = True
+        data["scenes"][0]["cleared"] = "false"
+        (self.study / "str.json").write_text(json.dumps(data))
+        result = run(self.study / "str.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("scenes[0].cleared: expected true or false", result.stderr)
+        self.assertFalse((self.out / "downloads").exists())
+
+    def test_withdrawn_approval_removes_generated_archive(self):
+        self.assertEqual(run(self.study / "showcase.json", "--out", self.out).returncode, 0)
+        downloads = self.out / "downloads"
+        (downloads / "notes.txt").write_text("user file")
+        with zipfile.ZipFile(downloads / "z-media-kit.zip", "w") as zf:
+            zf.writestr("x.txt", "user archive")
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["entries"][1]["approved"] = False
+        (self.study / "none.json").write_text(json.dumps(data))
+        result = run(self.study / "none.json", "--out", self.out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in downloads.iterdir()), ["notes.txt", "z-media-kit.zip"])
+        self.assertEqual([e["id"] for e in payload((self.out / "index.html").read_text())["entries"] if e["kit"]], [])
+
     def test_no_current_and_single_entry(self):
         data = json.loads((self.study / "showcase.json").read_text())
         data["entries"] = [data["entries"][2]]
@@ -146,6 +198,65 @@ class Safety(unittest.TestCase):
         self.assert_rejected(self.svg('<use xlink:href="file:///etc/passwd"/>'), "external reference")
         self.assert_rejected(self.svg('<rect fill="url(https://example.com/p)" width="1" height="1"/>'), "external or scripted value")
         self.assert_rejected(self.svg("<style>@import url(https://example.com/a.css);</style>"), "external reference in <style>")
+
+    def kit_build(self, *files):
+        study = self.dir / "s.json"
+        study.write_text(json.dumps({"entries": [{"id": "A", "approved": True, "art": {"mark": "ok.svg"}, "kit": list(files)}]}))
+        return run(study, "--out", self.dir / "out")
+
+    def test_kit_rejects_active_files(self):
+        (self.dir / "page.html").write_text("<script>alert(1)</script>")
+        self.assert_rejected(self.kit_build("page.html"), "kit files must be")
+        (self.dir / "evil.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script></svg>')
+        self.assert_rejected(self.kit_build("evil.svg"), "<script>")
+        (self.dir / "fake.png").write_text("<html><script>alert(1)</script></html>")
+        self.assert_rejected(self.kit_build("fake.png"), "does not match its '.png' type")
+        self.assertFalse((self.dir / "out" / "downloads").exists())
+
+    def test_processing_instructions_and_declaration(self):
+        self.assert_rejected(self.build_raw_svg('<?xml version="1.0"?><?xml-stylesheet href="https://example.com/a.css"?>'), "processing instructions")
+        self.assert_rejected(self.build_raw_svg('<?xml version="1.0"?><!DOCTYPE svg>'), "DOCTYPE")
+        result = self.build_raw_svg('<?xml version="1.0" encoding="UTF-8"?>\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        uri = payload((self.dir / "out" / "index.html").read_text())["entries"][0]["art"]["mark"]
+        self.assertTrue(base64.b64decode(uri.split(",", 1)[1]).startswith(b"<svg"))
+        study = self.dir / "s.json"
+        study.write_text(json.dumps({"entries": [{"id": "A", "approved": True, "art": {"mark": "pi.svg"}, "kit": ["pi.svg"]}]}))
+        self.assertEqual(run(study, "--out", self.dir / "out").returncode, 0)
+        with zipfile.ZipFile(self.dir / "out" / "downloads" / "a-media-kit.zip") as zf:
+            self.assertTrue(zf.read("logo/pi.svg").startswith(b"<svg"))
+            self.assertTrue(zf.read("kit/pi.svg").startswith(b"<svg"))
+
+    def build_raw_svg(self, prolog):
+        (self.dir / "pi.svg").write_text(prolog + (self.dir / "ok.svg").read_text())
+        return self.build("pi.svg")
+
+    def test_font_without_file_is_a_gap(self):
+        study = self.dir / "s.json"
+        study.write_text(json.dumps({"fonts": [{"id": "x", "family": "X", "license": "OFL", "source": "local"}], "entries": [{"id": "A", "font": "x", "art": {"mark": "ok.svg"}}]}))
+        result = run(study, "--out", self.dir / "out", "--require-complete")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("GAP: fonts[0].file (x): no font file", result.stdout)
+
+    def test_wrong_types_report_the_field(self):
+        cases = [
+            ({"entries": [1]}, "entries[0]: expected an object"),
+            ({"entries": {"id": "A"}}, "entries: expected a list"),
+            ({"fonts": "x", "entries": [{"id": "A"}]}, "fonts: expected a list"),
+            ({"entries": [{"id": "A", "art": ["ok.svg"]}]}, "entries[0].art: expected an object"),
+            ({"entries": [{"id": "A", "captures": ["x"]}]}, "entries[0].captures: expected an object"),
+            ({"entries": [{"id": "A", "kit": "x.svg"}]}, "entries[0].kit: expected a list"),
+            ({"entries": [{"id": "A", "font": ["x"]}]}, "entries[0].font: expected text"),
+            ({"labels": [], "entries": [{"id": "A"}]}, "labels: expected an object"),
+            ({"scenes": [{"id": "s", "quad": [[0, 0], [1, 0], [1, 1], [0, 1]], "size": [1, 1], "plane": 5}], "entries": [{"id": "A"}]}, "scenes[0].plane: expected"),
+        ]
+        for raw, needle in cases:
+            self.assert_rejected(self.build(raw=json.dumps(raw)), needle)
+        study = self.dir / "s.json"
+        study.write_text(json.dumps({"entries": [1]}))
+        result = run(study, "--out", self.dir / "out", "--broad")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("entries[0]: expected an object", result.stderr)
 
     def test_malformed_input(self):
         self.assert_rejected(self.build(raw="{not json"), "malformed JSON")

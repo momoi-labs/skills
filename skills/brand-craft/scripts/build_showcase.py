@@ -27,6 +27,11 @@ RASTER_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 FONT_MIME = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"}
 SVG_FORBIDDEN = {"script", "foreignobject", "image", "iframe", "embed", "object", "audio", "video", "canvas", "animate", "set", "animatemotion", "animatetransform", "handler", "listener"}
 HREF_ATTRS = {"href", "{http://www.w3.org/1999/xlink}href"}
+XML_DECL_RE = re.compile(r"^\ufeff?\s*<\?xml\s[^<>?]*\?>")
+RASTER_MAGIC = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",), ".webp": (b"RIFF",)}
+KIT_TEXT = {".txt", ".md"}
+ARCHIVE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}-media-kit\.zip$")
+ARCHIVE_MARK = b"brand-craft showcase media kit"
 
 
 class StudyError(Exception):
@@ -54,10 +59,15 @@ def safe_path(base: Path, rel: object, field: str) -> Path:
 
 
 def sanitize_svg(path: Path, field: str) -> bytes:
-    raw = path.read_bytes()
-    text = raw.decode("utf-8", errors="strict")
+    try:
+        text = path.read_bytes().decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise StudyError(f"{field}: SVG must be UTF-8 text") from exc
+    text = XML_DECL_RE.sub("", text, count=1).lstrip("\ufeff \t\r\n")
     if re.search(r"<!DOCTYPE|<!ENTITY", text, re.IGNORECASE):
         raise StudyError(f"{field}: DOCTYPE and ENTITY declarations are not allowed in SVG")
+    if "<?" in text:
+        raise StudyError(f"{field}: XML processing instructions are not allowed in SVG")
     try:
         root = ET.fromstring(text)
     except ET.ParseError as exc:
@@ -83,7 +93,51 @@ def sanitize_svg(path: Path, field: str) -> bytes:
                 raise StudyError(f"{field}: external reference in <style> is not allowed")
     if not root.attrib.get("viewBox"):
         raise StudyError(f"{field}: SVG needs a viewBox")
-    return raw
+    return text.encode("utf-8")
+
+
+def check_raster(path: Path, field: str) -> bytes:
+    payload = path.read_bytes()
+    suffix = path.suffix.lower()
+    ok = any(payload.startswith(m) for m in RASTER_MAGIC.get(suffix, ()))
+    if suffix == ".webp":
+        ok = ok and payload[8:12] == b"WEBP"
+    if not ok:
+        raise StudyError(f"{field}: file content does not match its '{suffix}' type")
+    return payload
+
+
+def flag(value: object, field: str) -> bool:
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise StudyError(f"{field}: expected true or false, got {json.dumps(value)}")
+    return value
+
+
+def items(value: object, field: str) -> list[dict]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise StudyError(f"{field}: expected a list")
+    for i, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise StudyError(f"{field}[{i}]: expected an object")
+    return value
+
+
+def mapping(value: object, field: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise StudyError(f"{field}: expected an object")
+    return value
+
+
+def pair_list(value: object, field: str, hint: str) -> list:
+    if not (isinstance(value, list) and len(value) == 2):
+        raise StudyError(f"{field}: expected {hint}")
+    return value
 
 
 def data_uri(mime: str, payload: bytes) -> str:
@@ -116,6 +170,8 @@ class Builder:
         self.base = study.parent
         self.gaps: list[str] = []
         self.files: dict[str, Path] = {}
+        self.svgs: dict[str, bytes] = {}
+        self.kits: dict[str, list[tuple[str, bytes]]] = {}
 
     def load(self) -> dict:
         try:
@@ -139,16 +195,35 @@ class Builder:
                 raise StudyError(f"{field}: expected an .svg file ('{rel}')")
             payload = sanitize_svg(path, field)
             self.files[field] = path
+            self.svgs[field] = payload
             return data_uri("image/svg+xml", payload)
         mime = (kinds or {}).get(suffix)
         if mime is None:
             raise StudyError(f"{field}: unsupported file type '{suffix}'")
+        payload = check_raster(path, field) if suffix in RASTER_MAGIC else path.read_bytes()
         self.files[field] = path
-        return data_uri(mime, path.read_bytes())
+        return data_uri(mime, payload)
+
+    def kit_member(self, rel: object, field: str) -> tuple[str, bytes] | None:
+        path = safe_path(self.base, rel, field)
+        if not path.is_file():
+            self.gaps.append(f"{field}: missing file '{rel}'")
+            return None
+        suffix = path.suffix.lower()
+        if suffix == ".svg":
+            return f"kit/{path.name}", sanitize_svg(path, field)
+        if suffix in RASTER_MAGIC:
+            return f"kit/{path.name}", check_raster(path, field)
+        if suffix in KIT_TEXT:
+            payload = path.read_bytes()
+            if re.search(rb"<\s*(script|html|iframe|object|embed)\b", payload, re.IGNORECASE):
+                raise StudyError(f"{field}: markup is not allowed in kit text files")
+            return f"kit/{path.name}", payload
+        raise StudyError(f"{field}: kit files must be .svg, .png, .jpg, .webp, .txt or .md (got '{suffix or path.name}')")
 
     def build_payload(self, data: dict, views: list[str], blind: bool) -> dict:
         fonts = []
-        for i, f in enumerate(data.get("fonts") or []):
+        for i, f in enumerate(items(data.get("fonts"), "fonts")):
             fid = ident(f.get("id"), f"fonts[{i}].id")
             fonts.append({
                 "id": fid,
@@ -157,20 +232,20 @@ class Builder:
                 "source": text(f.get("source"), f"fonts[{i}].source", 300),
                 "src": self.asset(f.get("file"), f"fonts[{i}].file", FONT_MIME) if f.get("file") else None,
             })
+            if not f.get("file"):
+                self.gaps.append(f"fonts[{i}].file ({fid}): no font file, the type study cannot render it")
             if not f.get("license"):
                 self.gaps.append(f"fonts[{i}] ({fid}): license and provenance missing")
         font_ids = {f["id"] for f in fonts}
 
         scenes = []
-        for i, s in enumerate(data.get("scenes") or []):
+        for i, s in enumerate(items(data.get("scenes"), "scenes")):
             field = f"scenes[{i}]"
             quad = s.get("quad")
             if not (isinstance(quad, list) and len(quad) == 4 and all(isinstance(p, list) and len(p) == 2 for p in quad)):
                 raise StudyError(f"{field}.quad: expected four [x, y] corners (top-left, top-right, bottom-right, bottom-left)")
-            size = s.get("size")
-            if not (isinstance(size, list) and len(size) == 2):
-                raise StudyError(f"{field}.size: expected [width, height] in photo pixels")
-            plane = s.get("plane") or [4, 3]
+            size = pair_list(s.get("size"), f"{field}.size", "[width, height] in photo pixels")
+            plane = pair_list(s.get("plane") or [4, 3], f"{field}.plane", "[width, height] aspect")
             if s.get("blend", "multiply") not in ("multiply", "normal", "screen", "overlay"):
                 raise StudyError(f"{field}.blend: use multiply, normal, screen or overlay")
             scenes.append({
@@ -186,22 +261,20 @@ class Builder:
                 "opacity": number(s.get("opacity", 0.92), f"{field}.opacity"),
                 "credit": text(s.get("credit"), f"{field}.credit", 200),
                 "license": text(s.get("license"), f"{field}.license", 120),
-                "cleared": bool(s.get("cleared")) and bool(s.get("license")),
+                "cleared": flag(s.get("cleared"), f"{field}.cleared") and bool(s.get("license")),
                 "simulated": True,
             })
             if not s.get("license"):
                 self.gaps.append(f"{field} ({s.get('id')}): photo rights not recorded, preview only")
 
         screens = []
-        for i, sc in enumerate(data.get("screens") or []):
+        for i, sc in enumerate(items(data.get("screens"), "screens")):
             field = f"screens[{i}]"
-            size = sc.get("size")
-            if not (isinstance(size, list) and len(size) == 2):
-                raise StudyError(f"{field}.size: expected [width, height] in screenshot pixels")
+            size = pair_list(sc.get("size"), f"{field}.size", "[width, height] in screenshot pixels")
             placements = []
-            for j, p in enumerate(sc.get("placements") or []):
+            for j, p in enumerate(items(sc.get("placements"), f"{field}.placements")):
                 pf = f"{field}.placements[{j}]"
-                bg = p.get("bg", "")
+                bg = text(p.get("bg"), f"{pf}.bg", 40)
                 if bg and not HEX_RE.match(bg):
                     raise StudyError(f"{pf}.bg: expected #RRGGBB")
                 placements.append({
@@ -209,7 +282,7 @@ class Builder:
                     "art": p.get("art") if p.get("art") in ("mark", "lockup") else "mark",
                     "x": number(p.get("x"), f"{pf}.x"), "y": number(p.get("y"), f"{pf}.y"),
                     "w": number(p.get("w"), f"{pf}.w"), "h": number(p.get("h"), f"{pf}.h"),
-                    "bg": bg, "dark": bool(p.get("dark")),
+                    "bg": bg, "dark": flag(p.get("dark"), f"{pf}.dark"),
                 })
             screens.append({
                 "id": ident(sc.get("id"), f"{field}.id"),
@@ -223,7 +296,7 @@ class Builder:
         retired = []
         seen: set[str] = set()
         approved = 0
-        for i, e in enumerate(data.get("entries") or []):
+        for i, e in enumerate(items(data.get("entries"), "entries")):
             field = f"entries[{i}]"
             eid = ident(e.get("id"), f"{field}.id")
             if eid in seen:
@@ -235,7 +308,8 @@ class Builder:
             if status == "retired":
                 retired.append(eid)
                 continue
-            art_in = e.get("art") or {}
+            is_approved = flag(e.get("approved"), f"{field}.approved")
+            art_in = mapping(e.get("art"), f"{field}.art")
             art = {}
             for key in ART_KEYS:
                 if art_in.get(key):
@@ -244,22 +318,26 @@ class Builder:
                         art[key] = uri
             if "mark" not in art:
                 self.gaps.append(f"{field} ({eid}): mark artwork missing")
-            font = e.get("font") or ""
+            font = text(e.get("font"), f"{field}.font", 32)
             if font and font not in font_ids:
                 self.gaps.append(f"{field} ({eid}): font '{font}' is not listed in fonts")
             captures = {}
-            for sid, rel in (e.get("captures") or {}).items():
+            for sid, rel in mapping(e.get("captures"), f"{field}.captures").items():
                 ident(sid, f"{field}.captures key")
                 uri = self.asset(rel, f"{field}.captures.{sid}", RASTER_MIME)
                 if uri:
                     captures[sid] = uri
-            if e.get("approved"):
+            if is_approved:
                 approved += 1
+            kit_in = e.get("kit")
+            if kit_in is not None and not isinstance(kit_in, list):
+                raise StudyError(f"{field}.kit: expected a list of file paths")
+            self.kits[eid] = [m for j, rel in enumerate(kit_in or []) if (m := self.kit_member(rel, f"{field}.kit[{j}]"))]
             entries.append({
                 "id": eid,
                 "name": text(e.get("name"), f"{field}.name", 80) or eid,
                 "status": status,
-                "approved": bool(e.get("approved")),
+                "approved": is_approved,
                 "concept": text(e.get("concept"), f"{field}.concept", 40),
                 "silhouette": text(e.get("silhouette"), f"{field}.silhouette", 120),
                 "font": font,
@@ -285,7 +363,7 @@ class Builder:
             "title": text(data.get("title"), "title", 120) or "Brand showcase",
             "brand": text(data.get("brand"), "brand", 60),
             "lang": lang,
-            "labels": {k: text(v, f"labels.{k}", 80) for k, v in (data.get("labels") or {}).items() if isinstance(k, str) and ID_RE.match(k)},
+            "labels": {k: text(v, f"labels.{k}", 80) for k, v in mapping(data.get("labels"), "labels").items() if ID_RE.match(k)},
             "views": views,
             "blind": blind,
             "fonts": fonts,
@@ -296,68 +374,106 @@ class Builder:
             "gaps": self.gaps,
         }
 
+    @staticmethod
+    def remove_old_archives(downloads: Path) -> None:
+        if not downloads.is_dir():
+            return
+        for path in downloads.iterdir():
+            if not (ARCHIVE_RE.match(path.name) and path.is_file() and not path.is_symlink()):
+                continue
+            try:
+                with zipfile.ZipFile(path) as zf:
+                    ours = zf.comment == ARCHIVE_MARK
+            except (zipfile.BadZipFile, OSError):
+                ours = False
+            if ours:
+                path.unlink()
+
     def write_kit(self, data: dict, payload: dict, out: Path) -> None:
+        downloads = out / "downloads"
+        self.remove_old_archives(downloads)
         entry = next((e for e in payload["entries"] if e["approved"]), None)
         if entry is None:
             return
-        raw = next(e for e in data["entries"] if e.get("id") == entry["id"])
-        downloads = out / "downloads"
         downloads.mkdir(parents=True, exist_ok=True)
         name = f"{entry['id'].lower()}-media-kit.zip"
-        members: list[tuple[str, Path]] = []
+        members: list[tuple[str, bytes]] = []
+        prefix = self.index_of(data, entry["id"])
         for key in ART_KEYS:
-            path = self.files.get(f"{self.index_of(data, entry['id'])}.art.{key}")
+            path = self.files.get(f"{prefix}.art.{key}")
             if path:
-                members.append((f"logo/{path.name}", path))
-        for j, rel in enumerate(raw.get("kit") or []):
-            path = safe_path(self.base, rel, f"{entry['id']}.kit[{j}]")
-            if path.is_file():
-                members.append((f"kit/{path.name}", path))
-            else:
-                self.gaps.append(f"{entry['id']}.kit[{j}]: missing file '{rel}'")
+                members.append((f"logo/{path.name}", self.svgs[f"{prefix}.art.{key}"]))
+        members.extend(self.kits.get(entry["id"], []))
         credits = [f"{payload['brand'] or payload['title']} media kit: {entry['name']} ({entry['id']})", ""]
         for i, s in enumerate(payload["scenes"]):
             path = self.files.get(f"scenes[{i}].photo")
             if s["cleared"] and path:
-                members.append((f"photos/{path.name}", path))
+                members.append((f"photos/{path.name}", path.read_bytes()))
                 credits.append(f"photos/{path.name}: {s['credit'] or 'no credit given'} ({s['license']})")
             else:
                 credits.append(f"Excluded scene {s['id']}: rights not cleared")
         for f in payload["fonts"]:
             credits.append(f"Font {f['family']}: {f['license'] or 'license missing'} {f['source']}".rstrip())
         with zipfile.ZipFile(downloads / name, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.comment = ARCHIVE_MARK
             used = set()
-            for arc, path in members:
+            for arc, blob in members:
                 if arc in used:
                     continue
                 used.add(arc)
-                zf.write(path, arc)
+                zf.writestr(arc, blob)
             zf.writestr("CREDITS.txt", "\n".join(credits) + "\n")
             used.add("CREDITS.txt")
         entry["kit"] = [{"href": f"downloads/{name}", "label": name, "files": sorted(used)}]
 
     @staticmethod
     def index_of(data: dict, eid: str) -> str:
-        for i, e in enumerate(data.get("entries") or []):
+        for i, e in enumerate(items(data.get("entries"), "entries")):
             if e.get("id") == eid:
                 return f"entries[{i}]"
         return ""
 
 
-def divergence_report(entries: list[dict]) -> tuple[list[str], list[str]]:
-    proposals = [e for e in entries if e.get("status", "proposal") == "proposal"]
-    log = [f"{e.get('id')}: concept={e.get('concept') or '?'} silhouette={e.get('silhouette') or '?'} font={e.get('font') or '?'}" for e in proposals]
+def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, str] | None:
+    rel = mapping(entry.get("art"), f"{field}.art").get("mark")
+    if not rel:
+        return None
+    path = safe_path(base, rel, f"{field}.art.mark")
+    if not path.is_file():
+        return None
+    raw = path.read_bytes()
+    norm = re.sub(r">\s+<", "><", re.sub(r"\s+", " ", raw.decode("utf-8", errors="replace"))).strip()
+    return raw, norm
+
+
+def divergence_report(data: dict, base: Path) -> tuple[list[str], list[str]]:
+    families = {}
+    for i, f in enumerate(items(data.get("fonts"), "fonts")):
+        if isinstance(f.get("id"), str):
+            families[f["id"]] = (f.get("family") if isinstance(f.get("family"), str) and f.get("family").strip() else f["id"]).strip()
+    indexed = [(f"entries[{i}]", e) for i, e in enumerate(items(data.get("entries"), "entries"))]
+    proposals = [(field, e) for field, e in indexed if e.get("status", "proposal") == "proposal"]
+
+    def family(e: dict) -> str:
+        fid = e.get("font")
+        return families.get(fid, fid) if isinstance(fid, str) else ""
+
+    log = [f"{e.get('id')}: concept={e.get('concept') or '?'} silhouette={e.get('silhouette') or '?'} font={e.get('font') or '?'} family={family(e) or '?'}" for _, e in proposals]
     errors = []
-    concepts = {e.get("concept") for e in proposals if e.get("concept") in CONCEPTS}
-    fonts = {e.get("font") for e in proposals if e.get("font")}
+    concepts = {e.get("concept") for _, e in proposals if e.get("concept") in CONCEPTS}
+    fonts = {family(e).casefold() for _, e in proposals if family(e)}
     if len(concepts) < 4:
         errors.append(f"broad study needs at least 4 of the 5 concept types, found {len(concepts)}: {', '.join(sorted(concepts)) or 'none'}")
     if len(fonts) < 4:
         errors.append(f"broad study needs at least 4 distinct primary font families, found {len(fonts)}")
-    for i, a in enumerate(proposals):
-        for b in proposals[i + 1 :]:
-            if (a.get("concept"), (a.get("silhouette") or "").lower(), a.get("font")) == (b.get("concept"), (b.get("silhouette") or "").lower(), b.get("font")):
-                errors.append(f"{a.get('id')} and {b.get('id')} share concept, silhouette and font; they differ only cosmetically")
+    sigs = {field: mark_signature(base, e, field) for field, e in proposals}
+    for i, (fa, a) in enumerate(proposals):
+        for fb, b in proposals[i + 1 :]:
+            if (a.get("concept"), str(a.get("silhouette") or "").lower(), family(a).casefold()) == (b.get("concept"), str(b.get("silhouette") or "").lower(), family(b).casefold()):
+                errors.append(f"{a.get('id')} and {b.get('id')} share concept, silhouette and font family; they differ only cosmetically")
+            sa, sb = sigs[fa], sigs[fb]
+            if sa and sb and (sa[0] == sb[0] or sa[1] == sb[1]):
+                errors.append(f"{a.get('id')} and {b.get('id')} use identical mark artwork")
     return log, errors
 
 
@@ -380,7 +496,7 @@ def main() -> None:
     try:
         data = builder.load()
         if args.broad:
-            log, problems = divergence_report([e for e in data.get("entries") or [] if isinstance(e, dict)])
+            log, problems = divergence_report(data, builder.base)
             for line in log:
                 print(f"DIRECTION {line}")
             if problems:
