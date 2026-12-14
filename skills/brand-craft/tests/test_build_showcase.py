@@ -330,6 +330,26 @@ class Example(unittest.TestCase):
         self.assertIn("A and B use identical mark artwork", result.stdout)
         self.assertIn("A and C use identical mark artwork", result.stdout)
 
+    def test_broad_compares_geometry_not_presentation(self):
+        art = self.study / "art"
+        mark = (art / "a-mark.svg").read_text()
+        variants = {
+            "styled.svg": mark.replace('fill="#1f6f5c"', 'class="m" style="fill: rgb(200, 30, 30)"').replace("><path", "><style>.m{fill:rgb(10,20,30)}</style><path"),
+            "stroked.svg": mark.replace('fill="#1f6f5c"', 'fill="none" stroke="#000" stroke-width="9"'),
+            "sized.svg": mark.replace('viewBox="0 0 100 100"', 'width="512" height="512" viewBox="0 0 100.0 100"').replace("M20 8h22", "M 20,8 h 22.0"),
+        }
+        data = json.loads((self.study / "showcase.json").read_text())
+        for i, (name, svg) in enumerate(variants.items()):
+            (art / name).write_text(svg)
+            data["entries"][2 + i]["art"]["mark"] = f"art/{name}"
+        (self.study / "cosmetic-art.json").write_text(json.dumps(data))
+        result = run(self.study / "cosmetic-art.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for other in ("B", "C", "D"):
+            self.assertIn(f"A and {other} use identical mark artwork", result.stdout)
+        self.assertNotIn("E use identical", result.stdout)
+        self.assertNotIn("F use identical", result.stdout)
+
     def test_broad_counts_one_font_file_once(self):
         data = json.loads((self.study / "showcase.json").read_text())
         for f in data["fonts"]:
