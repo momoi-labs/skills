@@ -362,6 +362,22 @@ class Safety(unittest.TestCase):
         self.assert_rejected(self.svg('<rect style="fill:\\75rl(https://example.com/p)" width="1" height="1"/>'), "backslash in attribute 'style'")
         self.assert_rejected(self.svg('<rect fill="u\\72l(https://example.com/p)" width="1" height="1"/>'), "backslash in attribute 'fill'")
 
+    def test_require_complete_flags_fallbacks_and_empty_sections(self):
+        (self.dir / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        study = self.dir / "s.json"
+        scene = {"id": "wall", "photo": "photo.png", "size": [10, 10], "quad": [[0, 0], [1, 0], [1, 1], [0, 1]], "art": "lockup", "credit": "me", "license": "CC0"}
+        study.write_text(json.dumps({"scenes": [scene], "entries": [{"id": "A", "art": {"mark": "ok.svg"}}]}))
+        result = run(study, "--out", self.dir / "out", "--views", "overview,photos", "--require-complete")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("GAP: A: scene wall asks for the lockup artwork, which is missing", result.stdout)
+        study.write_text(json.dumps({"entries": [{"id": "A", "art": {"mark": "ok.svg"}}]}))
+        result = run(study, "--out", self.dir / "out", "--require-complete")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        for gap in ("photos view: the study has no scenes", "type view: the study has no fonts", "product view: the study has no screens"):
+            self.assertIn(f"GAP: {gap}", result.stdout)
+        result = run(study, "--out", self.dir / "out", "--views", "overview,sizes", "--require-complete")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def kit_build(self, *files):
         study = self.dir / "s.json"
         study.write_text(json.dumps({"entries": [{"id": "A", "approved": True, "art": {"mark": "ok.svg"}, "kit": list(files)}]}))

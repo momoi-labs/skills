@@ -361,8 +361,17 @@ class Builder:
             raise StudyError("entries: add at least one current or proposal entry")
         for e in entries:
             for s in scenes:
-                if s["art"] not in e["art"] and "mark" not in e["art"]:
-                    self.gaps.append(f"{e['id']}: no artwork for scene {s['id']}")
+                if s["art"] not in e["art"]:
+                    self.gaps.append(f"{e['id']}: scene {s['id']} asks for the {s['art']} artwork, which is missing")
+            for sc in screens:
+                if sc["id"] in e["captures"]:
+                    continue
+                for p in sc["placements"]:
+                    if p["art"] not in e["art"]:
+                        self.gaps.append(f"{e['id']}: screen {sc['id']} asks for the {p['art']} artwork, which is missing")
+        for view, key in (("photos", "scenes"), ("type", "fonts"), ("product", "screens")):
+            if view in views and not {"scenes": scenes, "fonts": fonts, "screens": screens}[key]:
+                self.gaps.append(f"{view} view: the study has no {key}; add them or leave the view out with --views")
 
         lang = data.get("lang", "en")
         if not re.match(r"^[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,8})?$", str(lang)):
