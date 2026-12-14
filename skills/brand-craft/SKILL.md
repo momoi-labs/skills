@@ -187,8 +187,15 @@ When exporting production assets, follow the Momoi Labs contract in
 
 ```bash
 python3 -I <skill-dir>/scripts/validate_brand_kit.py path/to/docs/brand \
-  [--react-component path/to/BrandMark.tsx] [--strict-png]
+  [--react-component path/to/BrandMark.tsx] [--strict-png] \
+  [--profile integrated-initial] [--allow-viewbox-origin] \
+  [--maskable icon-192.png icon-512.png --maskable-background "#RRGGBB"]
 ```
+
+The default `separate-symbol` profile keeps the full file set. Use
+`--profile integrated-initial` when the initial is part of the name, and
+`--maskable` only for icons declared `purpose: maskable`. See the contract for
+both.
 
 Done when `validate_brand_kit.py` exits `0`, `audit_brand.py` reports zero
 `[BLOCKER]`/`[MAJOR]` issues (with `--allow-organic-paths` when applicable),
