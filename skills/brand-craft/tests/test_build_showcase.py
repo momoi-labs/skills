@@ -212,6 +212,77 @@ class Example(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("only one entry can be approved", result.stderr)
 
+    def assert_kit_rejected(self, data, needle):
+        self.assertEqual(run(self.study / "showcase.json", "--out", self.out).returncode, 0)
+        kit = self.out / "downloads" / "a-media-kit.zip"
+        before = kit.read_bytes()
+        (self.study / "clash.json").write_text(json.dumps(data))
+        result = run(self.study / "clash.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn(needle, result.stderr)
+        self.assertEqual(kit.read_bytes(), before)
+
+    def test_kit_rejects_photos_with_one_name(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        for folder, source in (("a", "wall.png"), ("b", "card.png")):
+            (self.study / folder).mkdir()
+            shutil.copy(self.study / "scenes" / source, self.study / folder / "wall.png")
+        data["scenes"][0]["photo"] = "a/wall.png"
+        data["scenes"][1]["photo"] = "b/wall.png"
+        self.assert_kit_rejected(data, "scenes[1].photo and scenes[0].photo: both files become 'photos/wall.png'")
+
+    def test_kit_rejects_names_that_differ_only_in_case(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        shutil.copy(self.study / "scenes" / "card.png", self.study / "scenes" / "Wall.png")
+        data["scenes"][1]["photo"] = "scenes/Wall.png"
+        self.assert_kit_rejected(data, "scenes[1].photo and scenes[0].photo: both files become 'photos/wall.png'")
+
+    def test_kit_rejects_extra_files_with_one_name(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        for folder in ("x", "y"):
+            (self.study / folder).mkdir()
+            (self.study / folder / "notes.txt").write_text(f"notes from {folder}")
+        data["entries"][1]["kit"] = ["x/notes.txt", "y/notes.txt"]
+        self.assert_kit_rejected(data, "entries[1].kit[1] and entries[1].kit[0]: both files become 'kit/notes.txt'")
+
+    def test_kit_rejects_logo_files_with_one_name(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        (self.study / "mono").mkdir()
+        shutil.copy(self.study / "art" / "b-mark.svg", self.study / "mono" / "a-mark.svg")
+        data["entries"][1]["art"]["mark_mono"] = "mono/a-mark.svg"
+        self.assert_kit_rejected(data, "entries[1].art.mark_mono and entries[1].art.mark: both files become 'logo/a-mark.svg'")
+
+    def test_kit_rejects_backslash_in_file_name(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        (self.study / "..\\..\\notes.txt").write_text("notes")
+        (self.study / "notes.txt").symlink_to("..\\..\\notes.txt")
+        data["entries"][1]["kit"] = ["notes.txt"]
+        self.assert_kit_rejected(data, "has a backslash or control character")
+
+    def test_kit_rejects_one_photo_with_two_credits(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["scenes"][1]["photo"] = "scenes/wall.png"
+        data["scenes"][1]["license"] = "All rights reserved"
+        self.assert_kit_rejected(data, "scenes[1].photo: 'photos/wall.png' is also the photo of scenes[0].photo with a different credit or license")
+
+    def test_shared_photo_is_one_member_and_credits_match_archive(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        shutil.copy(self.study / "scenes" / "wall.png", self.study / "art" / "wall.png")
+        data["scenes"][1]["photo"] = "scenes/wall.png"
+        data["scenes"][2]["photo"] = "art/wall.png"
+        (self.study / "shared.json").write_text(json.dumps(data))
+        result = run(self.study / "shared.json", "--out", self.out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with zipfile.ZipFile(self.out / "downloads" / "a-media-kit.zip") as zf:
+            names = zf.namelist()
+            credits = zf.read("CREDITS.txt").decode()
+            self.assertEqual(len(names), len(set(names)))
+            listed = [line.split(":")[0] for line in credits.splitlines() if line.startswith("photos/")]
+            self.assertEqual(listed, ["photos/wall.png"])
+            self.assertEqual(zf.read("photos/wall.png"), (self.study / "scenes" / "wall.png").read_bytes())
+        kit = payload((self.out / "index.html").read_text())["entries"][1]["kit"][0]["files"]
+        self.assertEqual(sorted(names), kit)
+
 
 class Safety(unittest.TestCase):
     def setUp(self):
