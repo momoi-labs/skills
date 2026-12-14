@@ -44,8 +44,9 @@ That is a variant, not a concept.
 For a broad study, `build_showcase.py --broad` prints one `DIRECTION` line per
 proposal and fails unless it finds at least 4 concept types, 4 distinct font
 families, no pair with the same concept, silhouette and font family, and no
-pair with the same mark file content. Font IDs count by their `family`, so
-two IDs for one family count once. These checks read the study file only. The
+pair with the same mark artwork once color values are ignored. Every font
+needs a `family`. Font IDs with the same family or the same font file count
+once. These checks read the study file only. The
 blind visual review below is still required. Do not use `--broad` for a narrow
 study the user directed.
 

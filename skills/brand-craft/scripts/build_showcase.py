@@ -34,6 +34,8 @@ RASTER_MAGIC = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".j
 KIT_TEXT = {".txt", ".md"}
 ARCHIVE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}-media-kit\.zip$")
 ARCHIVE_MARK = b"brand-craft showcase media kit"
+COLOR_PROP_RE = re.compile(r"(?<![\w-])(fill|stroke|stop-color|flood-color|lighting-color|color)\s*([=:])\s*(\"[^\"]*\"|'[^']*'|[^;\"'\s>}]+)", re.IGNORECASE)
+COLOR_VALUE_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\([^)]*\)", re.IGNORECASE)
 
 
 class StudyError(Exception):
@@ -502,28 +504,49 @@ def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, str] | N
         return None
     raw = path.read_bytes()
     norm = re.sub(r">\s+<", "><", re.sub(r"\s+", " ", raw.decode("utf-8", errors="replace"))).strip()
+    norm = COLOR_VALUE_RE.sub("#c", COLOR_PROP_RE.sub(lambda m: f"{m.group(1).lower()}{m.group(2)}#c", norm))
     return raw, norm
 
 
 def divergence_report(data: dict, base: Path) -> tuple[list[str], list[str]]:
-    families = {}
+    families: dict[str, str] = {}
+    files: dict[str, set[str]] = {}
+    unnamed = []
     for i, f in enumerate(items(data.get("fonts"), "fonts")):
         if isinstance(f.get("id"), str):
-            families[f["id"]] = (f.get("family") if isinstance(f.get("family"), str) and f.get("family").strip() else f["id"]).strip()
+            name = f.get("family").strip() if isinstance(f.get("family"), str) else ""
+            families[f["id"]] = name
+            if not name:
+                unnamed.append(f"fonts[{i}] ({f['id']}): family name missing; --broad needs it to count distinct families")
+            keys = set()
+            if f.get("file"):
+                path = safe_path(base, f.get("file"), f"fonts[{i}].file")
+                keys.add(f"path:{path}")
+                if path.is_file():
+                    keys.add(f"sha:{hashlib.sha256(path.read_bytes()).hexdigest()}")
+            files[f["id"]] = keys
     indexed = [(f"entries[{i}]", e) for i, e in enumerate(items(data.get("entries"), "entries"))]
     proposals = [(field, e) for field, e in indexed if e.get("status", "proposal") == "proposal"]
 
     def family(e: dict) -> str:
         return families.get(e.get("font"), "") if isinstance(e.get("font"), str) else ""
 
+    declared = set(families)
     log = [f"{e.get('id')}: concept={e.get('concept') or '?'} silhouette={e.get('silhouette') or '?'} font={e.get('font') or '?'} family={family(e) or '?'}" for _, e in proposals]
-    errors = [f"{e.get('id')}: font '{e.get('font')}' is not declared in fonts" for _, e in proposals if e.get("font") and not family(e)]
+    errors = unnamed + [f"{e.get('id')}: font '{e.get('font')}' is not declared in fonts" for _, e in proposals if e.get("font") and e.get("font") not in declared]
     concepts = {e.get("concept") for _, e in proposals if e.get("concept") in CONCEPTS}
-    fonts = {family(e).casefold() for _, e in proposals if family(e)}
+    groups: list[set[str]] = []
+    for fid in {e.get("font") for _, e in proposals if isinstance(e.get("font"), str) and families.get(e.get("font"))}:
+        keys = {f"name:{families[fid].casefold()}"} | files[fid]
+        merged = [g for g in groups if g & keys]
+        for g in merged:
+            groups.remove(g)
+            keys |= g
+        groups.append(keys)
     if len(concepts) < 4:
         errors.append(f"broad study needs at least 4 of the 5 concept types, found {len(concepts)}: {', '.join(sorted(concepts)) or 'none'}")
-    if len(fonts) < 4:
-        errors.append(f"broad study needs at least 4 distinct primary font families, found {len(fonts)}")
+    if len(groups) < 4:
+        errors.append(f"broad study needs at least 4 distinct primary font families, found {len(groups)}")
     sigs = {field: mark_signature(base, e, field) for field, e in proposals}
     for i, (fa, a) in enumerate(proposals):
         for fb, b in proposals[i + 1 :]:
