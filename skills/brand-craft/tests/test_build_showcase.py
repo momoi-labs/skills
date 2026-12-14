@@ -395,6 +395,21 @@ class Example(unittest.TestCase):
         self.assertIn("C and D use identical mark artwork", result.stdout)
         self.assertEqual(result.stdout.count("use identical mark artwork"), 2, result.stdout)
 
+    def test_broad_treats_leading_relative_move_as_absolute(self):
+        head = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}"><path d="{}"/></svg>'
+        result = self.broad_with_marks([
+            head.format("0 0 96 96", "m18 24 h60 v40 h-60 z"),
+            head.format("38 -14 96 96", "m56 10 h60 v40 h-60 z"),
+        ])
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A and B use identical mark artwork", result.stdout)
+
+    def test_broad_keeps_implicit_lines_after_move_relative(self):
+        head = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path d="{}"/></svg>'
+        result = self.broad_with_marks([head.format("m18 24 60 0 0 40 z"), head.format("M18 24 60 0 0 40 z")])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("use identical mark artwork", result.stdout)
+
     def test_broad_counts_one_font_file_once(self):
         data = json.loads((self.study / "showcase.json").read_text())
         for f in data["fonts"]:
