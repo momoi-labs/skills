@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import re
 import sys
@@ -171,7 +172,7 @@ class Builder:
         self.gaps: list[str] = []
         self.files: dict[str, Path] = {}
         self.svgs: dict[str, bytes] = {}
-        self.kits: dict[str, list[tuple[str, bytes]]] = {}
+        self.kits: dict[str, list[tuple[str, bytes, Path]]] = {}
 
     def load(self) -> dict:
         try:
@@ -204,21 +205,21 @@ class Builder:
         self.files[field] = path
         return data_uri(mime, payload)
 
-    def kit_member(self, rel: object, field: str) -> tuple[str, bytes] | None:
+    def kit_member(self, rel: object, field: str) -> tuple[str, bytes, Path] | None:
         path = safe_path(self.base, rel, field)
         if not path.is_file():
             self.gaps.append(f"{field}: missing file '{rel}'")
             return None
         suffix = path.suffix.lower()
         if suffix == ".svg":
-            return f"kit/{path.name}", sanitize_svg(path, field)
+            return f"kit/{path.name}", sanitize_svg(path, field), path
         if suffix in RASTER_MAGIC:
-            return f"kit/{path.name}", check_raster(path, field)
+            return f"kit/{path.name}", check_raster(path, field), path
         if suffix in KIT_TEXT:
             payload = path.read_bytes()
             if re.search(rb"<\s*(script|html|iframe|object|embed)\b", payload, re.IGNORECASE):
                 raise StudyError(f"{field}: markup is not allowed in kit text files")
-            return f"kit/{path.name}", payload
+            return f"kit/{path.name}", payload, path
         raise StudyError(f"{field}: kit files must be .svg, .png, .jpg, .webp, .txt or .md (got '{suffix or path.name}')")
 
     def build_payload(self, data: dict, views: list[str], blind: bool) -> dict:
@@ -379,31 +380,56 @@ class Builder:
         if not downloads.is_dir():
             return
         for path in downloads.iterdir():
-            if not (ARCHIVE_RE.match(path.name) and path.is_file() and not path.is_symlink()):
-                continue
-            try:
-                with zipfile.ZipFile(path) as zf:
-                    ours = zf.comment == ARCHIVE_MARK
-            except (zipfile.BadZipFile, OSError):
-                ours = False
-            if ours:
+            if ARCHIVE_RE.match(path.name) and Builder.is_ours(path):
                 path.unlink()
+
+    @staticmethod
+    def is_ours(path: Path) -> bool:
+        if not path.is_file() or path.is_symlink():
+            return False
+        try:
+            with zipfile.ZipFile(path) as zf:
+                return zf.comment == ARCHIVE_MARK
+        except (zipfile.BadZipFile, OSError):
+            return False
+
+    def blocked_photos(self, payload: dict) -> tuple[dict[Path, str], dict[str, str]]:
+        paths: dict[Path, str] = {}
+        hashes: dict[str, str] = {}
+        for i, s in enumerate(payload["scenes"]):
+            if s["cleared"]:
+                continue
+            for key in ("photo", "occlusion"):
+                path = self.files.get(f"scenes[{i}].{key}")
+                if path:
+                    paths[path] = s["id"]
+                    hashes[hashlib.sha256(path.read_bytes()).hexdigest()] = s["id"]
+        return paths, hashes
 
     def write_kit(self, data: dict, payload: dict, out: Path) -> None:
         downloads = out / "downloads"
-        self.remove_old_archives(downloads)
         entry = next((e for e in payload["entries"] if e["approved"]), None)
+        if entry is not None:
+            name = f"{entry['id'].lower()}-media-kit.zip"
+            target = downloads / name
+            paths, hashes = self.blocked_photos(payload)
+            for arc, _, path in self.kits.get(entry["id"], []):
+                sid = paths.get(path) or hashes.get(hashlib.sha256(path.read_bytes()).hexdigest())
+                if sid:
+                    raise StudyError(f"{entry['id']}.kit: '{arc}' is the photo of scene {sid}, whose rights are not cleared")
+            if target.is_symlink() or (target.exists() and not self.is_ours(target)):
+                raise StudyError(f"{target}: a file with this name exists and was not made by this builder; move it away and build again")
+        self.remove_old_archives(downloads)
         if entry is None:
             return
         downloads.mkdir(parents=True, exist_ok=True)
-        name = f"{entry['id'].lower()}-media-kit.zip"
         members: list[tuple[str, bytes]] = []
         prefix = self.index_of(data, entry["id"])
         for key in ART_KEYS:
             path = self.files.get(f"{prefix}.art.{key}")
             if path:
                 members.append((f"logo/{path.name}", self.svgs[f"{prefix}.art.{key}"]))
-        members.extend(self.kits.get(entry["id"], []))
+        members.extend((arc, blob) for arc, blob, _ in self.kits.get(entry["id"], []))
         credits = [f"{payload['brand'] or payload['title']} media kit: {entry['name']} ({entry['id']})", ""]
         for i, s in enumerate(payload["scenes"]):
             path = self.files.get(f"scenes[{i}].photo")
