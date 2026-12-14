@@ -197,6 +197,24 @@ class Maskable(unittest.TestCase):
         self.assertIn("unsupported PNG format", out)
         self.assertIn("expected a square 192 or 512 px export", out)
 
+    def test_invalid_ihdr_fields_fail(self):
+        good = png(self.dir / "good.png", 192, centered(0.3)(192)).read_bytes()
+        cases = {
+            "size": (0, 192, 8, 2, 0, 0, 0),
+            "depth": (192, 192, 4, 2, 0, 0, 0),
+            "compression": (192, 192, 8, 2, 1, 0, 0),
+            "filter": (192, 192, 8, 2, 0, 1, 0),
+            "interlace": (192, 192, 8, 2, 0, 0, 2),
+        }
+        paths = []
+        for name, fields in cases.items():
+            path = self.dir / f"{name}.png"
+            path.write_bytes(good[:8] + chunk(b"IHDR", struct.pack(">IIBBBBB", *fields)) + good[33:])
+            paths.append(path)
+        out = self.check(*paths).stdout
+        for name in cases:
+            self.assertIn(f"maskable {name}.png: invalid IHDR", out)
+
     def test_background_is_required(self):
         a = png(self.dir / "icon-192.png", 192, centered(0.3)(192))
         result = run(self.dir, "--maskable", a)
