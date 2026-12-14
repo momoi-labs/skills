@@ -146,6 +146,12 @@ class Example(unittest.TestCase):
         self.assertEqual(out["views"], ["overview", "sizes"])
         self.assertFalse(any(e["status"] == "current" for e in out["entries"]))
 
+    def test_scene_blend_applies_to_plane(self):
+        run(self.study / "showcase.json", "--out", self.out)
+        html = (self.out / "index.html").read_text()
+        self.assertIn("pl.style.mixBlendMode=s.blend", html)
+        self.assertNotIn("i.style.mixBlendMode", html)
+
     def test_two_approved_entries_are_rejected(self):
         data = json.loads((self.study / "showcase.json").read_text())
         data["entries"][2]["approved"] = True
