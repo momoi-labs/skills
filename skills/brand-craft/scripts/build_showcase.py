@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -172,7 +173,7 @@ class Builder:
         self.gaps: list[str] = []
         self.files: dict[str, Path] = {}
         self.svgs: dict[str, bytes] = {}
-        self.kits: dict[str, list[tuple[str, bytes, Path]]] = {}
+        self.kits: dict[str, list[tuple[str, str, bytes, Path]]] = {}
 
     def load(self) -> dict:
         try:
@@ -205,21 +206,21 @@ class Builder:
         self.files[field] = path
         return data_uri(mime, payload)
 
-    def kit_member(self, rel: object, field: str) -> tuple[str, bytes, Path] | None:
+    def kit_member(self, rel: object, field: str) -> tuple[str, str, bytes, Path] | None:
         path = safe_path(self.base, rel, field)
         if not path.is_file():
             self.gaps.append(f"{field}: missing file '{rel}'")
             return None
         suffix = path.suffix.lower()
         if suffix == ".svg":
-            return f"kit/{path.name}", sanitize_svg(path, field), path
+            return field, f"kit/{path.name}", sanitize_svg(path, field), path
         if suffix in RASTER_MAGIC:
-            return f"kit/{path.name}", check_raster(path, field), path
+            return field, f"kit/{path.name}", check_raster(path, field), path
         if suffix in KIT_TEXT:
             payload = path.read_bytes()
             if re.search(rb"<\s*(script|html|iframe|object|embed)\b", payload, re.IGNORECASE):
                 raise StudyError(f"{field}: markup is not allowed in kit text files")
-            return f"kit/{path.name}", payload, path
+            return field, f"kit/{path.name}", payload, path
         raise StudyError(f"{field}: kit files must be .svg, .png, .jpg, .webp, .txt or .md (got '{suffix or path.name}')")
 
     def build_payload(self, data: dict, views: list[str], blind: bool) -> dict:
@@ -413,7 +414,7 @@ class Builder:
             name = f"{entry['id'].lower()}-media-kit.zip"
             target = downloads / name
             paths, hashes = self.blocked_photos(payload)
-            exports = [(f"{entry['id']}.kit", arc, path) for arc, _, path in self.kits.get(entry["id"], [])]
+            exports = [(field, arc, path) for field, arc, _, path in self.kits.get(entry["id"], [])]
             for i, s in enumerate(payload["scenes"]):
                 path = self.files.get(f"scenes[{i}].photo")
                 if s["cleared"] and path:
@@ -422,40 +423,63 @@ class Builder:
                 sid = paths.get(path) or hashes.get(hashlib.sha256(path.read_bytes()).hexdigest())
                 if sid:
                     raise StudyError(f"{field}: '{arc}' is the photo of scene {sid}, whose rights are not cleared")
+            members = self.kit_contents(data, payload, entry)
             if target.is_symlink() or (target.exists() and not self.is_ours(target)):
                 raise StudyError(f"{target}: a file with this name exists and was not made by this builder; move it away and build again")
         self.remove_old_archives(downloads)
         if entry is None:
             return
         downloads.mkdir(parents=True, exist_ok=True)
-        members: list[tuple[str, bytes]] = []
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.comment = ARCHIVE_MARK
+            for arc, blob in members:
+                zf.writestr(arc, blob)
+        entry["kit"] = [{"href": f"downloads/{name}", "label": name, "files": sorted(arc for arc, _ in members)}]
+
+    def kit_contents(self, data: dict, payload: dict, entry: dict) -> list[tuple[str, bytes]]:
+        sources: list[tuple[str, str, bytes]] = []
         prefix = self.index_of(data, entry["id"])
         for key in ART_KEYS:
-            path = self.files.get(f"{prefix}.art.{key}")
+            field = f"{prefix}.art.{key}"
+            path = self.files.get(field)
             if path:
-                members.append((f"logo/{path.name}", self.svgs[f"{prefix}.art.{key}"]))
-        members.extend((arc, blob) for arc, blob, _ in self.kits.get(entry["id"], []))
+                sources.append((field, f"logo/{path.name}", self.svgs[field]))
+        sources.extend((field, arc, blob) for field, arc, blob, _ in self.kits.get(entry["id"], []))
         credits = [f"{payload['brand'] or payload['title']} media kit: {entry['name']} ({entry['id']})", ""]
+        credited: dict[str, tuple[str, str, bytes]] = {}
         for i, s in enumerate(payload["scenes"]):
-            path = self.files.get(f"scenes[{i}].photo")
-            if s["cleared"] and path:
-                members.append((f"photos/{path.name}", path.read_bytes()))
-                credits.append(f"photos/{path.name}: {s['credit'] or 'no credit given'} ({s['license']})")
-            else:
+            field = f"scenes[{i}].photo"
+            path = self.files.get(field)
+            if not (s["cleared"] and path):
                 credits.append(f"Excluded scene {s['id']}: rights not cleared")
+                continue
+            arc = f"photos/{path.name}"
+            blob = path.read_bytes()
+            sources.append((field, arc, blob))
+            line = f"{arc}: {s['credit'] or 'no credit given'} ({s['license']})"
+            prior = credited.get(arc)
+            if prior is None:
+                credited[arc] = (field, line, blob)
+                credits.append(line)
+            elif prior[2] == blob and prior[1] != line:
+                raise StudyError(f"{field}: '{arc}' is also the photo of {prior[0]} with a different credit or license; make them match")
         for f in payload["fonts"]:
             credits.append(f"Font {f['family']}: {f['license'] or 'license missing'} {f['source']}".rstrip())
-        with zipfile.ZipFile(downloads / name, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.comment = ARCHIVE_MARK
-            used = set()
-            for arc, blob in members:
-                if arc in used:
+        sources.append(("credits", "CREDITS.txt", ("\n".join(credits) + "\n").encode("utf-8")))
+        members: list[tuple[str, bytes]] = []
+        seen: dict[str, tuple[str, str, bytes]] = {}
+        for field, arc, blob in sources:
+            if "\\" in arc or any(ord(c) < 32 for c in arc):
+                raise StudyError(f"{field}: file name {arc!r} has a backslash or control character; rename it")
+            key =unicodedata.normalize("NFC", arc).casefold()
+            if key in seen:
+                first, first_arc, first_blob = seen[key]
+                if first_arc == arc and first_blob == blob:
                     continue
-                used.add(arc)
-                zf.writestr(arc, blob)
-            zf.writestr("CREDITS.txt", "\n".join(credits) + "\n")
-            used.add("CREDITS.txt")
-        entry["kit"] = [{"href": f"downloads/{name}", "label": name, "files": sorted(used)}]
+                raise StudyError(f"{field} and {first}: both files become '{first_arc}' in the media kit (case and Unicode form are ignored); rename one of them")
+            seen[key] = (field, arc, blob)
+            members.append((arc, blob))
+        return members
 
     @staticmethod
     def index_of(data: dict, eid: str) -> str:
