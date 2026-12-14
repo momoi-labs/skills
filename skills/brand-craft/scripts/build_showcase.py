@@ -413,10 +413,15 @@ class Builder:
             name = f"{entry['id'].lower()}-media-kit.zip"
             target = downloads / name
             paths, hashes = self.blocked_photos(payload)
-            for arc, _, path in self.kits.get(entry["id"], []):
+            exports = [(f"{entry['id']}.kit", arc, path) for arc, _, path in self.kits.get(entry["id"], [])]
+            for i, s in enumerate(payload["scenes"]):
+                path = self.files.get(f"scenes[{i}].photo")
+                if s["cleared"] and path:
+                    exports.append((f"scenes[{i}].photo", f"photos/{path.name}", path))
+            for field, arc, path in exports:
                 sid = paths.get(path) or hashes.get(hashlib.sha256(path.read_bytes()).hexdigest())
                 if sid:
-                    raise StudyError(f"{entry['id']}.kit: '{arc}' is the photo of scene {sid}, whose rights are not cleared")
+                    raise StudyError(f"{field}: '{arc}' is the photo of scene {sid}, whose rights are not cleared")
             if target.is_symlink() or (target.exists() and not self.is_ours(target)):
                 raise StudyError(f"{target}: a file with this name exists and was not made by this builder; move it away and build again")
         self.remove_old_archives(downloads)
