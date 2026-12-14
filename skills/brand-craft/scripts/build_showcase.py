@@ -34,6 +34,8 @@ RASTER_MAGIC = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".j
 KIT_TEXT = {".txt", ".md"}
 ARCHIVE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}-media-kit\.zip$")
 ARCHIVE_MARK = b"brand-craft showcase media kit"
+WINDOWS_BAD = set('<>:"/\\|?*')
+WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{p}{n}" for p in ("COM", "LPT") for n in "0123456789\u00b9\u00b2\u00b3")}
 COLOR_PROP_RE = re.compile(r"(?<![\w-])(fill|stroke|stop-color|flood-color|lighting-color|color)\s*([=:])\s*(\"[^\"]*\"|'[^']*'|[^;\"'\s>}]+)", re.IGNORECASE)
 COLOR_VALUE_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\([^)]*\)", re.IGNORECASE)
 
@@ -267,13 +269,16 @@ class Builder:
                 "art": s.get("art") if s.get("art") in ("mark", "lockup") else "mark",
                 "blend": s.get("blend", "multiply"),
                 "opacity": number(s.get("opacity", 0.92), f"{field}.opacity"),
-                "credit": text(s.get("credit"), f"{field}.credit", 200),
-                "license": text(s.get("license"), f"{field}.license", 120),
-                "cleared": flag(s.get("cleared"), f"{field}.cleared") and bool(s.get("license")),
+                "credit": text(s.get("credit"), f"{field}.credit", 200).strip(),
+                "license": text(s.get("license"), f"{field}.license", 120).strip(),
+                "cleared": flag(s.get("cleared"), f"{field}.cleared"),
                 "simulated": True,
             })
-            if not s.get("license"):
+            if not scenes[-1]["license"]:
                 self.gaps.append(f"{field} ({s.get('id')}): photo rights not recorded, preview only")
+            if not scenes[-1]["credit"]:
+                self.gaps.append(f"{field} ({s.get('id')}): photo credit not recorded, preview only")
+            scenes[-1]["cleared"] = scenes[-1]["cleared"] and bool(scenes[-1]["license"] and scenes[-1]["credit"])
 
         screens = []
         for i, sc in enumerate(items(data.get("screens"), "screens")):
@@ -392,12 +397,12 @@ class Builder:
         }
 
     @staticmethod
-    def remove_old_archives(downloads: Path) -> None:
-        if not downloads.is_dir():
+    def remove_old_archives(downloads: Path, root: Path) -> None:
+        if not guard(downloads, root).is_dir():
             return
         for path in downloads.iterdir():
             if ARCHIVE_RE.match(path.name) and Builder.is_ours(path):
-                path.unlink()
+                guard(path, root).unlink()
 
     @staticmethod
     def is_ours(path: Path) -> bool:
@@ -423,7 +428,8 @@ class Builder:
         return paths, hashes
 
     def write_kit(self, data: dict, payload: dict, out: Path) -> None:
-        downloads = out / "downloads"
+        root = out.resolve()
+        downloads = guard(out / "downloads", root)
         entry = next((e for e in payload["entries"] if e["approved"]), None)
         if entry is not None:
             name = f"{entry['id'].lower()}-media-kit.zip"
@@ -439,9 +445,10 @@ class Builder:
                 if sid:
                     raise StudyError(f"{field}: '{arc}' is the photo of scene {sid}, whose rights are not cleared")
             members = self.kit_contents(data, payload, entry)
-            if target.is_symlink() or (target.exists() and not self.is_ours(target)):
+            guard(target, root)
+            if target.exists() and not self.is_ours(target):
                 raise StudyError(f"{target}: a file with this name exists and was not made by this builder; move it away and build again")
-        self.remove_old_archives(downloads)
+        self.remove_old_archives(downloads, root)
         if entry is None:
             return
         downloads.mkdir(parents=True, exist_ok=True)
@@ -462,6 +469,7 @@ class Builder:
         sources.extend((field, arc, blob) for field, arc, blob, _ in self.kits.get(entry["id"], []))
         credits = [f"{payload['brand'] or payload['title']} media kit: {entry['name']} ({entry['id']})", ""]
         credited: dict[str, tuple[str, str, bytes]] = {}
+        by_content: dict[str, tuple[str, str]] = {}
         for i, s in enumerate(payload["scenes"]):
             field = f"scenes[{i}].photo"
             path = self.files.get(field)
@@ -471,22 +479,26 @@ class Builder:
             arc = f"photos/{path.name}"
             blob = path.read_bytes()
             sources.append((field, arc, blob))
-            line = f"{arc}: {s['credit'] or 'no credit given'} ({s['license']})"
+            line = f"{arc}: {s['credit']} ({s['license']})"
             prior = credited.get(arc)
             if prior is None:
                 credited[arc] = (field, line, blob)
                 credits.append(line)
             elif prior[2] == blob and prior[1] != line:
                 raise StudyError(f"{field}: '{arc}' is also the photo of {prior[0]} with a different credit or license; make them match")
+            rights = (s["credit"], s["license"])
+            twin = by_content.setdefault(hashlib.sha256(blob).hexdigest(), (field, rights))
+            if twin[1] != rights:
+                raise StudyError(f"{field}: '{arc}' has the same content as the photo of {twin[0]} with a different credit or license; make them match")
         for f in payload["fonts"]:
             credits.append(f"Font {f['family']}: {f['license'] or 'license missing'} {f['source']}".rstrip())
         sources.append(("credits", "CREDITS.txt", ("\n".join(credits) + "\n").encode("utf-8")))
         members: list[tuple[str, bytes]] = []
         seen: dict[str, tuple[str, str, bytes]] = {}
         for field, arc, blob in sources:
-            if "\\" in arc or any(ord(c) < 32 for c in arc):
-                raise StudyError(f"{field}: file name {arc!r} has a backslash or control character; rename it")
-            key =unicodedata.normalize("NFC", arc).casefold()
+            if not portable(arc):
+                raise StudyError(f"{field}: file name {arc!r} is not valid on Windows (no <>:\"\\|?*, control characters, trailing dot or space, or names such as CON, NUL, COM1); rename it")
+            key = unicodedata.normalize("NFC", arc).casefold()
             if key in seen:
                 first, first_arc, first_blob = seen[key]
                 if first_arc == arc and first_blob == blob:
@@ -502,6 +514,25 @@ class Builder:
             if e.get("id") == eid:
                 return f"entries[{i}]"
         return ""
+
+
+def portable(arc: str) -> bool:
+    for part in arc.split("/"):
+        if not part or part[-1] in ". " or any(c in WINDOWS_BAD or ord(c) < 32 or ord(c) == 127 for c in part):
+            return False
+        if part.split(".", 1)[0].rstrip(" ").upper() in WINDOWS_RESERVED:
+            return False
+    return True
+
+
+def guard(path: Path, root: Path) -> Path:
+    if path.is_symlink():
+        raise StudyError(f"{path}: is a symbolic link; the builder does not write or delete through links in --out")
+    try:
+        path.resolve().relative_to(root)
+    except ValueError as exc:
+        raise StudyError(f"{path}: resolves outside --out") from exc
+    return path
 
 
 def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, str] | None:
@@ -596,6 +627,7 @@ def main() -> None:
         payload = builder.build_payload(data, views, args.blind)
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
+        index = guard(out / "index.html", out.resolve())
         builder.write_kit(data, payload, out)
     except StudyError as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
@@ -603,7 +635,7 @@ def main() -> None:
 
     blob = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     html = TEMPLATE.read_text(encoding="utf-8").replace("__LANG__", payload["lang"]).replace("__PAYLOAD__", blob)
-    (out / "index.html").write_text(html, encoding="utf-8")
+    index.write_text(html, encoding="utf-8")
     for name in payload["retired"]:
         print(f"INFO: retired entry {name} excluded from gallery, comparison and downloads")
     for gap in payload["gaps"]:

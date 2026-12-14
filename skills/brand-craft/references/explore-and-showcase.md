@@ -88,8 +88,12 @@ earlier build wrote, so a withdrawn approval leaves no old download. Other
 files in `downloads/` stay. The archive keeps only file names, in `logo/`,
 `kit/` and `photos/`. Two different files with the same name in one of these
 folders stop the build, even when only the case differs. Rename one of them.
-The same photo in two scenes is one file and needs the same credit and
-license in both. A build with only some views has an entry
+Names that are not valid on Windows (`<>:"\|?*`, control characters, a
+trailing dot or space, `CON`, `NUL`, `COM1` and similar) also stop the build.
+A photo goes in the archive only when its scene is `cleared` and has a
+non-blank `credit` and `license`. The same photo in two scenes, by path or by
+content, needs the same credit and license in both. The builder does not
+write or delete through a symlink in the output folder. A build with only some views has an entry
 selector under the tabs, and the media kit Back button goes to the first
 view in the build.
 
