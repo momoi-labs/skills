@@ -43,8 +43,11 @@ That is a variant, not a concept.
 
 For a broad study, `build_showcase.py --broad` prints one `DIRECTION` line per
 proposal and fails unless it finds at least 4 concept types, 4 distinct font
-families, and no pair with the same concept, silhouette and font. Do not use
-`--broad` for a narrow study the user directed.
+families, no pair with the same concept, silhouette and font family, and no
+pair with the same mark file content. Font IDs count by their `family`, so
+two IDs for one family count once. These checks read the study file only. The
+blind visual review below is still required. Do not use `--broad` for a narrow
+study the user directed.
 
 ### 3. Test cold, then caption
 
@@ -79,7 +82,9 @@ The five views can be built together or alone with `--views`:
 
 `kit` opens the media kit of the selected entry: all views for that entry plus
 downloads. Only the entry with `"approved": true` gets a download archive.
-Other entries say "Preview only".
+Other entries say "Preview only". Each build removes the archives that an
+earlier build wrote, so a withdrawn approval leaves no old download. Other
+files in `downloads/` stay.
 
 The toolbar toggles captions, comparison with the current identity, color or
 one color, and light or dark. State lives in the URL hash, so a link reopens
@@ -94,8 +99,9 @@ file. Absolute paths, `..`, and symlinks that leave the folder are rejected.
   `approved`, `concept`, `silhouette`, `font`, `rationale`, `tradeoff`,
   `art` (`mark`, `mark_dark`, `mark_mono`, `lockup`, `lockup_dark`,
   `lockup_mono`), optional `captures` (real product screenshots per screen ID)
-  and `kit` (extra files for the approved archive). Retired entries are
-  dropped from every view and download.
+  and `kit` (extra files for the approved archive: `.svg`, `.png`, `.jpg`,
+  `.webp`, `.txt` or `.md`). Retired entries are dropped from every view and
+  download.
 - `fonts[]`: `id`, `family`, `file`, `license`, `source`.
 - `scenes[]`: `id`, `label`, `photo`, `size` in photo pixels, `quad` (four
   corners: top-left, top-right, bottom-right, bottom-left), `plane` aspect,
@@ -104,6 +110,9 @@ file. Absolute paths, `..`, and symlinks that leave the folder are rejected.
 - `screens[]`: `id`, `label`, `image`, `size`, `placements[]` with `x`, `y`,
   `w`, `h` in screenshot pixels, `art`, `bg` to cover the old logo, `dark`.
 - `labels`: optional UI text in the project's language.
+
+`approved`, `cleared` and `dark` take JSON `true` or `false`. A string such as
+`"false"` stops the build with the field name.
 
 Take placement sizes from the real product: measure the header logo and
 favicon boxes in the running app.
@@ -153,7 +162,8 @@ photo is cleared. A real product capture (`captures`) is labeled as a capture.
 - No suitable photos: use the synthetic generator or ask the user for blank
   photos with rights. Do not use photos with unknown rights in a download.
 - No font files: list the font with `license` and `source` and leave `file`
-  out or missing. The gallery shows "Missing" for that font.
+  out or missing. The gallery shows "Missing" for that font, and the build
+  reports a gap.
 - No current identity: leave out the `current` entry. Comparison turns off
   and says so.
 - Any gap: the build prints `GAP:` lines and `INCOMPLETE`. Do not call the
@@ -162,7 +172,10 @@ photo is cleared. A real product capture (`captures`) is labeled as a capture.
 ### Safety
 
 The builder rejects SVG with scripts, event attributes, `foreignObject`,
-embedded images, external `href` or `url()`, and DOCTYPE. All text goes in
+embedded images, external `href` or `url()`, DOCTYPE, and processing
+instructions, in the gallery and in the archive. It removes the XML
+declaration. Raster files must match their extension. It rejects HTML and
+other active file types in `kit`. All text goes in
 through `textContent`. The page has a strict Content Security Policy and
 loads nothing from the network. Do not put private data in study files you
 share.
