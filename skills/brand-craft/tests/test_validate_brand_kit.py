@@ -15,7 +15,7 @@ def run(*args):
     return subprocess.run([sys.executable, "-I", str(SCRIPT), *map(str, args)], capture_output=True, text=True)
 
 
-def png(path, size, pixel, channels=3, depth=8, color_type=None):
+def png(path, size, pixel, channels=3, depth=8, color_type=None, extra=b""):
     rows = bytearray()
     for y in range(size):
         rows.append(0)
@@ -27,8 +27,12 @@ def png(path, size, pixel, channels=3, depth=8, color_type=None):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
     header = struct.pack(">IIBBBBB", size, size, depth, ct, 0, 0, 0)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b""))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + extra + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b""))
     return path
+
+
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
 
 BG = (11, 61, 59)
@@ -104,6 +108,23 @@ class IntegratedKit(unittest.TestCase):
         self.assertIn("width and height must be positive", out)
         self.assertIn("expected square viewBox", out)
 
+    def test_opt_in_origin_parses_whole_attribute(self):
+        for vb in ("1e-2 0 10 10", "-1.5E+0,0,10,10", " 0 , -3 10 10 "):
+            self.write_kit(vb=vb)
+            result = run(self.dir, "--profile", "integrated-initial", "--allow-viewbox-origin")
+            self.assertEqual(result.returncode, 0, f"{vb}: {result.stdout}")
+        for vb in ("nan 1 0 10 10", "inf 0 10 10", "0 0 10 1e999", "0 0 10", "0 0 10 10 4", "0 0 1-0 10", "0,,0 10 10"):
+            self.write_kit(vb=vb)
+            result = run(self.dir, "--profile", "integrated-initial", "--allow-viewbox-origin")
+            self.assertEqual(result.returncode, 1, vb)
+            self.assertIn("viewBox must be exactly four finite numbers", result.stdout, vb)
+
+    def test_default_output_has_no_profile_suffix(self):
+        self.write_kit()
+        first = run(self.dir).stdout.splitlines()[0]
+        self.assertEqual(first, f"Checked 7 SVGs in {self.dir}")
+        self.assertIn("(profile: integrated-initial)", run(self.dir, "--profile", "integrated-initial").stdout)
+
 
 class Maskable(unittest.TestCase):
     def setUp(self):
@@ -139,6 +160,27 @@ class Maskable(unittest.TestCase):
         result = self.check(a)
         self.assertEqual(result.returncode, 1)
         self.assertIn("transparent pixels", result.stdout)
+
+    def test_rgb_trns_transparency_fails(self):
+        key = struct.pack(">HHH", *BG)
+        a = png(self.dir / "icon-192.png", 192, centered(0.3)(192), extra=chunk(b"tRNS", key))
+        result = self.check(a)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("transparent pixels", result.stdout)
+
+    def test_truncated_and_corrupt_png_fail(self):
+        a = png(self.dir / "icon-192.png", 192, centered(0.3)(192))
+        data = a.read_bytes()
+        a.write_bytes(data[:-12])
+        b = self.dir / "icon-512.png"
+        png(b, 512, centered(0.3)(512))
+        raw = bytearray(b.read_bytes())
+        raw[40] ^= 0xFF
+        b.write_bytes(bytes(raw))
+        result = self.check(a, b)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("maskable icon-192.png: truncated PNG: missing IEND chunk", result.stdout)
+        self.assertIn("maskable icon-512.png: bad CRC", result.stdout)
 
     def test_invalid_and_missing_inputs_fail_clearly(self):
         bad = self.dir / "bad.png"
