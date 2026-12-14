@@ -48,3 +48,33 @@ When the product mounts brand assets inline in React (e.g. `Shell.tsx` desktop n
 - Render lettering inside `<BrandLockup />` and `<BrandWordmark />` as **pure baked `<path>` outlines** (extracted via `fontTools` with `0.00 px` `viewBox` drift — never `<text>` or a flex `<span>` webfont) paired with CSS `light-dark(lightHex, darkHex)` fills so product navbars and auth headers align identically on macOS, Linux, and Windows without `usWinAscent`/`hhea` CSS `line-height` drift or FOUT.
 - Always wrap SVG `<clipPath>`, `<mask>`, `<linearGradient>`, and `<radialGradient>` IDs with `React.useId().replace(/:/g, "")` so a `display: none` mobile mount never collides with and blanks out a visible desktop mark in Chromium/WebKit.
 - Forward `className`, accept `size` (for square `<BrandMark />`) or `height` (for proportional `<BrandLockup />` / `<BrandWordmark />`), and support optional `title` (`role="img" aria-label={title}` when named, `aria-hidden={true}` when adjacent to visible product text).
+
+## 6. Validator profiles and maskable icons
+
+`validate_brand_kit.py` checks one of two file sets:
+
+| Profile | Required |
+| --- | --- |
+| `separate-symbol` (default) | Everything in section 4, including `wordmark.svg` and stacked lockups. |
+| `integrated-initial` | `mark.svg`, `mark-mono.svg`, `favicon.svg`, `lockup.svg`, `lockup-mono.svg`, `usage.html`, `README.md`, plus `mark-dark.svg` and `lockup-dark.svg` unless `mark.svg` is theme-adaptive. |
+
+Use `integrated-initial` when the initial is drawn as part of the name. The
+standalone initial is the mark; the full horizontal name is the lockup. Never
+place the initial again beside a name that already contains it. Detached
+letters and stacked lockups are not required.
+
+`--allow-viewbox-origin` accepts a finite nonzero `viewBox` origin, for
+artwork whose optical center needs it. Width and height must stay positive,
+and marks must stay square. Without the flag, the origin must be `0 0`.
+
+Check padding visually in `usage.html` and in the showcase `sizes` view: the
+dashed box shows the icon edge at every size.
+
+`--maskable icon-192.png icon-512.png --maskable-background "#RRGGBB"` checks
+icons declared `purpose: maskable` against the
+[W3C safe zone](https://www.w3.org/TR/appmanifest/#icon-masks). Each file must
+be an opaque 192 or 512 px square, 8-bit non-interlaced RGB or RGBA PNG.
+Every pixel outside the centered circle of radius 40% of the size must match
+the declared background within `--maskable-tolerance` (default 8 per
+channel). Other PNG formats fail with a clear message. Do not apply this check
+to icons that are not maskable.

@@ -7,9 +7,12 @@ Uses 100% Python 3 standard library (safe with `python3 -I`).
 from __future__ import annotations
 
 import argparse
+import math
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 
 BASE_REQUIRED = (
@@ -25,6 +28,23 @@ BASE_REQUIRED = (
     "README.md",
 )
 DARK_VARIANTS = ("mark-dark.svg", "lockup-dark.svg", "lockup-stacked-dark.svg")
+INTEGRATED_REQUIRED = (
+    "mark.svg",
+    "mark-mono.svg",
+    "favicon.svg",
+    "lockup.svg",
+    "lockup-mono.svg",
+    "usage.html",
+    "README.md",
+)
+INTEGRATED_DARK_VARIANTS = ("mark-dark.svg", "lockup-dark.svg")
+PROFILES = {
+    "separate-symbol": (BASE_REQUIRED, DARK_VARIANTS),
+    "integrated-initial": (INTEGRATED_REQUIRED, INTEGRATED_DARK_VARIANTS),
+}
+MASKABLE_SAFE_RADIUS = 0.4
+MASKABLE_SIZES = (192, 512)
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 ALLOWED_MONO_HEX = {"#fff", "#ffffff", "#000", "#000000"}
 HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
@@ -44,7 +64,7 @@ def is_grayscale_hex(h: str) -> bool:
     return s[0:2] == s[2:4] == s[4:6]
 
 
-def check_svg_tree(svg_path: Path, is_mono: bool, must_be_square: bool) -> list[str]:
+def check_svg_tree(svg_path: Path, is_mono: bool, must_be_square: bool, allow_origin: bool = False) -> list[str]:
     errors: list[str] = []
     raw = svg_path.read_text(encoding="utf-8", errors="replace")
     try:
@@ -57,7 +77,12 @@ def check_svg_tree(svg_path: Path, is_mono: bool, must_be_square: bool) -> list[
     if len(vb) != 4:
         errors.append(f"{svg_path.name}: missing 4-number viewBox")
     else:
-        if abs(vb[0]) > 1e-3 or abs(vb[1]) > 1e-3:
+        if allow_origin:
+            if not all(math.isfinite(v) for v in vb):
+                errors.append(f"{svg_path.name}: viewBox values must be finite (got '{vb_raw}')")
+            if vb[2] <= 0 or vb[3] <= 0:
+                errors.append(f"{svg_path.name}: viewBox width and height must be positive (got '{vb_raw}')")
+        elif abs(vb[0]) > 1e-3 or abs(vb[1]) > 1e-3:
             errors.append(f"{svg_path.name}: viewBox origin must be 0 0 (got '{vb_raw}')")
         if must_be_square and abs(vb[2] - vb[3]) > 1e-2:
             errors.append(f"{svg_path.name}: expected square viewBox (got {vb[2]:g}x{vb[3]:g})")
@@ -108,12 +133,151 @@ def check_react_component(tsx_path: Path) -> list[str]:
     return errors
 
 
+def parse_hex_color(value: str) -> tuple[int, int, int]:
+    s = value.strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(c * 2 for c in s)
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", s):
+        raise ValueError(f"expected #RGB or #RRGGBB, got '{value}'")
+    return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+
+def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
+    data = png_path.read_bytes()
+    if data[:8] != PNG_SIGNATURE:
+        raise ValueError("not a PNG file")
+    pos = 8
+    header = None
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        ctype = data[pos + 4 : pos + 8]
+        chunk = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            header = struct.unpack(">IIBBBBB", chunk)
+        elif ctype == b"IDAT":
+            idat += chunk
+        elif ctype == b"IEND":
+            break
+    if header is None:
+        raise ValueError("missing IHDR chunk")
+    width, height, depth, color_type, _, _, interlace = header
+    channels = {2: 3, 6: 4}.get(color_type)
+    if depth != 8 or channels is None or interlace != 0:
+        raise ValueError(
+            f"unsupported PNG format (bit depth {depth}, color type {color_type}, interlace {interlace}); "
+            "export 8-bit non-interlaced RGB or RGBA"
+        )
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error as exc:
+        raise ValueError(f"corrupt image data: {exc}") from exc
+    stride = width * channels
+    if len(raw) < height * (stride + 1):
+        raise ValueError("truncated image data")
+    rows: list[bytes] = []
+    prev = bytearray(stride)
+    offset = 0
+    for _ in range(height):
+        filt = raw[offset]
+        offset += 1
+        line = bytearray(raw[offset : offset + stride])
+        offset += stride
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up = prev[i]
+            corner = prev[i - channels] if i >= channels else 0
+            if filt == 1:
+                line[i] = (line[i] + left) & 255
+            elif filt == 2:
+                line[i] = (line[i] + up) & 255
+            elif filt == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif filt == 4:
+                p = left + up - corner
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else corner)) & 255
+            elif filt != 0:
+                raise ValueError(f"invalid PNG filter type {filt}")
+        if channels == 3:
+            rgba = bytearray()
+            for i in range(0, stride, 3):
+                rgba += line[i : i + 3] + b"\xff"
+            rows.append(bytes(rgba))
+        else:
+            rows.append(bytes(line))
+        prev = line
+    return width, height, rows
+
+
+def check_maskable_png(png_path: Path, background: tuple[int, int, int], tolerance: int) -> list[str]:
+    name = png_path.name
+    if not png_path.is_file():
+        return [f"maskable {name}: file not found"]
+    try:
+        width, height, rows = read_png_rgba(png_path)
+    except ValueError as exc:
+        return [f"maskable {name}: {exc}"]
+    if width != height or width not in MASKABLE_SIZES:
+        return [f"maskable {name}: expected a square 192 or 512 px export (got {width}x{height})"]
+    transparent = 0
+    outside = 0
+    radius = MASKABLE_SAFE_RADIUS * width
+    center = width / 2
+    for y, row in enumerate(rows):
+        for x in range(width):
+            r, g, b, a = row[x * 4 : x * 4 + 4]
+            if a < 255:
+                transparent += 1
+            if math.hypot(x + 0.5 - center, y + 0.5 - center) > radius:
+                if max(abs(r - background[0]), abs(g - background[1]), abs(b - background[2])) > tolerance:
+                    outside += 1
+    errors: list[str] = []
+    if transparent:
+        errors.append(f"maskable {name}: {transparent} transparent pixels; maskable icons must be opaque full bleed")
+    if outside:
+        errors.append(
+            f"maskable {name}: {outside} pixels outside the centered 40% radius safe zone differ from the declared background"
+        )
+    return errors
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate a Momoi Labs docs/brand kit.")
     parser.add_argument("brand_dir", help="Path to docs/brand directory")
     parser.add_argument("--react-component", default="", help="Optional path to React <BrandMark /> .tsx component")
     parser.add_argument("--strict-png", action="store_true", help="Require matching png/*.png files for every SVG")
+    parser.add_argument(
+        "--profile",
+        choices=sorted(PROFILES),
+        default="separate-symbol",
+        help="Required file set: separate-symbol (default) or integrated-initial",
+    )
+    parser.add_argument(
+        "--allow-viewbox-origin",
+        action="store_true",
+        help="Accept finite nonzero viewBox origins (width and height must stay positive)",
+    )
+    parser.add_argument("--maskable", nargs="+", default=[], metavar="PNG", help="Maskable 192/512 px PNG exports to check")
+    parser.add_argument("--maskable-background", default="", help="Declared solid background color for --maskable, e.g. #0B3D3B")
+    parser.add_argument(
+        "--maskable-tolerance",
+        type=int,
+        default=8,
+        help="Max per-channel difference from the background outside the safe zone (default 8)",
+    )
     args = parser.parse_args()
+
+    if args.maskable and not args.maskable_background:
+        parser.error("--maskable requires --maskable-background")
+    background = (0, 0, 0)
+    if args.maskable:
+        try:
+            background = parse_hex_color(args.maskable_background)
+        except ValueError as exc:
+            parser.error(f"--maskable-background: {exc}")
+    required, dark_variants = PROFILES[args.profile]
 
     bdir = Path(args.brand_dir)
     if not bdir.is_dir():
@@ -122,7 +286,7 @@ def main() -> None:
     errors: list[str] = []
     warnings: list[str] = []
 
-    for fname in BASE_REQUIRED:
+    for fname in required:
         if not (bdir / fname).is_file():
             errors.append(f"Missing required brand file: {fname}")
 
@@ -133,7 +297,7 @@ def main() -> None:
         adaptive_single_files = "light-dark(" in mraw or "prefers-color-scheme" in mraw
 
     if not adaptive_single_files:
-        for df in DARK_VARIANTS:
+        for df in dark_variants:
             if not (bdir / df).is_file():
                 errors.append(f"Missing dark variant (and mark.svg is not theme-adaptive): {df}")
 
@@ -141,7 +305,7 @@ def main() -> None:
     for s in svgs:
         is_mono = s.stem.endswith("-mono") or s.stem == "wordmark"
         must_be_square = s.stem == "favicon" or s.stem.startswith("mark")
-        errors.extend(check_svg_tree(s, is_mono=is_mono, must_be_square=must_be_square))
+        errors.extend(check_svg_tree(s, is_mono=is_mono, must_be_square=must_be_square, allow_origin=args.allow_viewbox_origin))
 
     png_dir = bdir / "png"
     if png_dir.is_dir():
@@ -159,7 +323,12 @@ def main() -> None:
     if args.react_component:
         errors.extend(check_react_component(Path(args.react_component)))
 
-    print(f"Checked {len(svgs)} SVGs in {bdir}")
+    for png in args.maskable:
+        errors.extend(check_maskable_png(Path(png), background, args.maskable_tolerance))
+
+    print(f"Checked {len(svgs)} SVGs in {bdir} (profile: {args.profile})")
+    if args.maskable:
+        print(f"Checked {len(args.maskable)} maskable PNGs against {args.maskable_background}")
     for w in warnings:
         print(f"WARN: {w}")
     for e in errors:
