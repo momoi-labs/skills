@@ -36,8 +36,9 @@ ARCHIVE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}-media-kit\.zip$")
 ARCHIVE_MARK = b"brand-craft showcase media kit"
 WINDOWS_BAD = set('<>:"/\\|?*')
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{p}{n}" for p in ("COM", "LPT") for n in "0123456789\u00b9\u00b2\u00b3")}
-COLOR_PROP_RE = re.compile(r"(?<![\w-])(fill|stroke|stop-color|flood-color|lighting-color|color)\s*([=:])\s*(\"[^\"]*\"|'[^']*'|[^;\"'\s>}]+)", re.IGNORECASE)
-COLOR_VALUE_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\([^)]*\)", re.IGNORECASE)
+GEOMETRY_ATTRS = {"d", "points", "x", "y", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "width", "height", "transform", "viewbox"}
+NON_GEOMETRY_TAGS = {"style", "title", "desc", "metadata", "lineargradient", "radialgradient", "stop"}
+GEOMETRY_TOKEN_RE = re.compile(r"[A-Za-z]+|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
 class StudyError(Exception):
@@ -535,7 +536,32 @@ def guard(path: Path, root: Path) -> Path:
     return path
 
 
-def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, str] | None:
+def geometry_value(value: str) -> str:
+    out = []
+    for tok in GEOMETRY_TOKEN_RE.findall(value):
+        out.append(tok if tok[0].isalpha() else f"{round(float(tok), 3) + 0:g}")
+    return " ".join(out)
+
+
+def geometry_key(el: ET.Element, root: bool = False) -> tuple:
+    attrs = []
+    for key, value in el.attrib.items():
+        name = local_name(key)
+        if name not in GEOMETRY_ATTRS:
+            continue
+        if root and name != "viewbox":
+            continue
+        if root:
+            nums = [float(t) for t in GEOMETRY_TOKEN_RE.findall(value) if not t[0].isalpha()]
+            value = f"{round(nums[2] / nums[3], 3):g}" if len(nums) == 4 and nums[3] else value
+        attrs.append((name, geometry_value(value)))
+    words = " ".join((el.text or "").split())
+    children = tuple(geometry_key(c) for c in el if local_name(c.tag) not in NON_GEOMETRY_TAGS)
+    tails = " ".join(" ".join((c.tail or "").split()) for c in el).strip()
+    return (local_name(el.tag), tuple(sorted(attrs)), words, tails, children)
+
+
+def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, object] | None:
     rel = mapping(entry.get("art"), f"{field}.art").get("mark")
     if not rel:
         return None
@@ -543,9 +569,13 @@ def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, str] | N
     if not path.is_file():
         return None
     raw = path.read_bytes()
-    norm = re.sub(r">\s+<", "><", re.sub(r"\s+", " ", raw.decode("utf-8", errors="replace"))).strip()
-    norm = COLOR_VALUE_RE.sub("#c", COLOR_PROP_RE.sub(lambda m: f"{m.group(1).lower()}{m.group(2)}#c", norm))
-    return raw, norm
+    text = XML_DECL_RE.sub("", raw.decode("utf-8", errors="replace"), count=1).lstrip("\ufeff \t\r\n")
+    if re.search(r"<!DOCTYPE|<!ENTITY|<\?", text, re.IGNORECASE):
+        return raw, re.sub(r">\s+<", "><", re.sub(r"\s+", " ", text)).strip()
+    try:
+        return raw, geometry_key(ET.fromstring(text), root=True)
+    except (ET.ParseError, ValueError):
+        return raw, re.sub(r">\s+<", "><", re.sub(r"\s+", " ", text)).strip()
 
 
 def divergence_report(data: dict, base: Path) -> tuple[list[str], list[str]]:
