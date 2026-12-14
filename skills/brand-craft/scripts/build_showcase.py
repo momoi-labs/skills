@@ -572,20 +572,23 @@ def geometry_length(value: str) -> float:
 
 def path_key(d: str, frame: tuple | None) -> str:
     out: list[str] = []
-    pos, cmd = 0, None
+    pos, cmd, start = 0, None, True
     while True:
         match = PATH_COMMAND_RE.match(d, pos)
         if match:
             cmd, pos = match.group(1), match.end()
             if cmd.lower() not in PATH_ARGS:
                 raise ValueError(cmd)
-            out.append(cmd)
+            out.append("M" if start and cmd == "m" else cmd)
             if cmd.lower() == "z":
                 continue
         elif not d[pos:].strip(" \t\r\n,"):
             return " ".join(out)
         elif cmd is None or cmd.lower() == "z":
             raise ValueError(d[pos:])
+        elif cmd in "Mm":
+            cmd = "L" if cmd == "M" else "l"
+            out.append(cmd)
         for kind in PATH_ARGS[cmd.lower()]:
             match = (PATH_FLAG_RE if kind == "f" else PATH_NUMBER_RE).match(d, pos)
             if not match:
@@ -594,7 +597,8 @@ def path_key(d: str, frame: tuple | None) -> str:
             if kind in "fr":
                 out.append(geometry_value(match.group(1)))
             else:
-                out.append(normalized(float(match.group(1)), frame, "l" if cmd.islower() else kind))
+                out.append(normalized(float(match.group(1)), frame, "l" if cmd.islower() and not start else kind))
+        start = False
 
 
 def transform_key(value: str, frame: tuple | None) -> str:
