@@ -45,6 +45,7 @@ PROFILES = {
 MASKABLE_SAFE_RADIUS = 0.4
 MASKABLE_SIZES = (192, 512)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
 ALLOWED_MONO_HEX = {"#fff", "#ffffff", "#000", "#000000"}
 HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 VIEWBOX_NUMBER_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
@@ -182,6 +183,15 @@ def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
             if header is not None or length != 13:
                 raise ValueError("malformed IHDR chunk")
             header = struct.unpack(">IIBBBBB", chunk)
+            w, h, depth, color_type, compression, filter_method, interlace = header
+            if not (0 < w < 2**31 and 0 < h < 2**31):
+                raise ValueError(f"invalid IHDR size {w}x{h}")
+            if depth not in PNG_DEPTHS.get(color_type, ()):
+                raise ValueError(f"invalid IHDR bit depth {depth} for color type {color_type}")
+            if compression != 0 or filter_method != 0 or interlace not in (0, 1):
+                raise ValueError(
+                    f"invalid IHDR methods (compression {compression}, filter {filter_method}, interlace {interlace})"
+                )
         elif ctype == b"tRNS":
             trns = chunk
         elif ctype == b"IDAT":
