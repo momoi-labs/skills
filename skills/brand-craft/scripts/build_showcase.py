@@ -37,8 +37,17 @@ ARCHIVE_MARK = b"brand-craft showcase media kit"
 WINDOWS_BAD = set('<>:"/\\|?*')
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{p}{n}" for p in ("COM", "LPT") for n in "0123456789\u00b9\u00b2\u00b3")}
 GEOMETRY_ATTRS = {"d", "points", "x", "y", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "width", "height", "transform", "viewbox"}
-NON_GEOMETRY_TAGS = {"style", "title", "desc", "metadata", "lineargradient", "radialgradient", "stop"}
+NON_GEOMETRY_TAGS = {"style", "title", "desc", "metadata", "lineargradient", "radialgradient", "stop", "defs"}
 GEOMETRY_TOKEN_RE = re.compile(r"[A-Za-z]+|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+COORD_ATTRS = {"x": "x", "cx": "x", "x1": "x", "x2": "x", "y": "y", "cy": "y", "y1": "y", "y2": "y"}
+LENGTH_ATTRS = {"r", "rx", "ry", "width", "height"}
+PATH_ARGS = {"m": "xy", "l": "xy", "t": "xy", "h": "x", "v": "y", "c": "xyxyxy", "s": "xyxy", "q": "xyxy", "a": "llrffxy", "z": ""}
+PATH_COMMAND_RE = re.compile(r"[\s,]*([A-Za-z])")
+PATH_NUMBER_RE = re.compile(r"[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")
+PATH_FLAG_RE = re.compile(r"[\s,]*([01])")
+LENGTH_RE = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(?:px)?\s*$")
+TRANSFORM_RE = re.compile(r"([A-Za-z]+)\s*\(([^()]*)\)")
+MARK_NODE_LIMIT = 20000
 
 
 class StudyError(Exception):
@@ -543,22 +552,135 @@ def geometry_value(value: str) -> str:
     return " ".join(out)
 
 
-def geometry_key(el: ET.Element, root: bool = False) -> tuple:
-    attrs = []
-    for key, value in el.attrib.items():
-        name = local_name(key)
-        if name not in GEOMETRY_ATTRS:
-            continue
-        if root and name != "viewbox":
-            continue
-        if root:
+def geometry_number(value: float) -> str:
+    return format(round(value, 4) + 0, ".4f").rstrip("0").rstrip(".")
+
+
+def normalized(value: float, frame: tuple | None, axis: str) -> str:
+    if frame:
+        offset = frame[0] if axis == "x" else frame[1] if axis == "y" else 0
+        value = (value - offset) / frame[2]
+    return geometry_number(value)
+
+
+def geometry_length(value: str) -> float:
+    match = LENGTH_RE.match(value)
+    if not match:
+        raise ValueError(value)
+    return float(match.group(1))
+
+
+def path_key(d: str, frame: tuple | None) -> str:
+    out: list[str] = []
+    pos, cmd = 0, None
+    while True:
+        match = PATH_COMMAND_RE.match(d, pos)
+        if match:
+            cmd, pos = match.group(1), match.end()
+            if cmd.lower() not in PATH_ARGS:
+                raise ValueError(cmd)
+            out.append(cmd)
+            if cmd.lower() == "z":
+                continue
+        elif not d[pos:].strip(" \t\r\n,"):
+            return " ".join(out)
+        elif cmd is None or cmd.lower() == "z":
+            raise ValueError(d[pos:])
+        for kind in PATH_ARGS[cmd.lower()]:
+            match = (PATH_FLAG_RE if kind == "f" else PATH_NUMBER_RE).match(d, pos)
+            if not match:
+                raise ValueError(d[pos:])
+            pos = match.end()
+            if kind in "fr":
+                out.append(geometry_value(match.group(1)))
+            else:
+                out.append(normalized(float(match.group(1)), frame, "l" if cmd.islower() else kind))
+
+
+def transform_key(value: str, frame: tuple | None) -> str:
+    out = []
+    parts = TRANSFORM_RE.findall(value)
+    if not parts or TRANSFORM_RE.sub("", value).strip(" \t\r\n,"):
+        raise ValueError(value)
+    for name, args in parts:
+        name = name.lower()
+        nums = [float(t) for t in GEOMETRY_TOKEN_RE.findall(args) if not t[0].isalpha()]
+        if name == "translate":
+            vals = [normalized(v, frame, "l") for v in nums]
+        elif name == "matrix" and len(nums) == 6:
+            vals = [geometry_number(v) for v in nums[:4]] + [normalized(v, frame, "l") for v in nums[4:]]
+        elif name == "rotate" and len(nums) == 3:
+            vals = [geometry_number(nums[0]), normalized(nums[1], frame, "x"), normalized(nums[2], frame, "y")]
+        else:
+            vals = [geometry_number(v) for v in nums]
+        out.append(f"{name}({' '.join(vals)})")
+    return " ".join(out)
+
+
+def geometry_attr(tag: str, name: str, value: str, frame: tuple | None) -> str:
+    try:
+        if name == "d":
+            return path_key(value, frame)
+        if name == "transform":
+            return transform_key(value, frame)
+        if name == "points":
             nums = [float(t) for t in GEOMETRY_TOKEN_RE.findall(value) if not t[0].isalpha()]
-            value = f"{round(nums[2] / nums[3], 3):g}" if len(nums) == 4 and nums[3] else value
-        attrs.append((name, geometry_value(value)))
+            if len(nums) % 2:
+                raise ValueError(value)
+            return " ".join(normalized(v, frame, "xy"[i % 2]) for i, v in enumerate(nums))
+        if name in LENGTH_ATTRS or (tag == "use" and name in ("x", "y")):
+            return normalized(geometry_length(value), frame, "l")
+        if name in COORD_ATTRS:
+            return normalized(geometry_length(value), frame, COORD_ATTRS[name])
+    except ValueError:
+        pass
+    return geometry_value(value)
+
+
+def geometry_key(el: ET.Element, ids: dict, frame: tuple | None, budget: list[int], seen: frozenset = frozenset()) -> tuple:
+    budget[0] -= 1
+    if budget[0] < 0:
+        raise ValueError("mark references expand too far")
+    tag = local_name(el.tag)
+    attrs = [(local_name(k), geometry_attr(tag, local_name(k), v, frame)) for k, v in el.attrib.items() if local_name(k) in GEOMETRY_ATTRS]
     words = " ".join((el.text or "").split())
-    children = tuple(geometry_key(c) for c in el if local_name(c.tag) not in NON_GEOMETRY_TAGS)
+    children = [geometry_key(c, ids, frame, budget, seen) for c in el if local_name(c.tag) not in NON_GEOMETRY_TAGS]
+    if tag == "use":
+        ref = next((el.attrib[k].strip()[1:] for k in ("href", "{http://www.w3.org/1999/xlink}href") if el.attrib.get(k, "").strip().startswith("#")), None)
+        if ref in ids and ref not in seen:
+            children.append(geometry_key(ids[ref], ids, frame, budget, seen | {ref}))
     tails = " ".join(" ".join((c.tail or "").split()) for c in el).strip()
-    return (local_name(el.tag), tuple(sorted(attrs)), words, tails, children)
+    return (tag, tuple(sorted(attrs)), words, tails, tuple(children))
+
+
+def mark_key(root: ET.Element) -> tuple:
+    ids: dict[str, ET.Element] = {}
+    for el in root.iter():
+        if el.get("id"):
+            ids.setdefault(el.get("id").strip(), el)
+    box = [float(t) for t in GEOMETRY_TOKEN_RE.findall(root.get("viewBox", "")) if not t[0].isalpha()]
+    frame, size = None, ()
+    if len(box) == 4 and box[2] > 0 and box[3] > 0:
+        frame, size = (box[0], box[1], box[2]), (("aspect", geometry_number(box[2] / box[3])),)
+    else:
+        try:
+            width = geometry_length(root.get("width", ""))
+        except ValueError:
+            width = 0
+        try:
+            height = geometry_length(root.get("height", ""))
+        except ValueError:
+            height = 0
+        if width > 0:
+            frame = (0, 0, width)
+            size = (("aspect", geometry_number(width / height)),) if height > 0 else ()
+        elif root.get("viewBox"):
+            size = (("viewbox", geometry_value(root.get("viewBox"))),)
+    budget = [MARK_NODE_LIMIT]
+    words = " ".join((root.text or "").split())
+    children = tuple(geometry_key(c, ids, frame, budget) for c in root if local_name(c.tag) not in NON_GEOMETRY_TAGS)
+    tails = " ".join(" ".join((c.tail or "").split()) for c in root).strip()
+    return ("svg", size, words, tails, children)
 
 
 def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, object] | None:
@@ -573,7 +695,7 @@ def mark_signature(base: Path, entry: dict, field: str) -> tuple[bytes, object] 
     if re.search(r"<!DOCTYPE|<!ENTITY|<\?", text, re.IGNORECASE):
         return raw, re.sub(r">\s+<", "><", re.sub(r"\s+", " ", text)).strip()
     try:
-        return raw, geometry_key(ET.fromstring(text), root=True)
+        return raw, mark_key(ET.fromstring(text))
     except (ET.ParseError, ValueError):
         return raw, re.sub(r">\s+<", "><", re.sub(r"\s+", " ", text)).strip()
 

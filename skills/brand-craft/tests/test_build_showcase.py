@@ -350,6 +350,51 @@ class Example(unittest.TestCase):
         self.assertNotIn("E use identical", result.stdout)
         self.assertNotIn("F use identical", result.stdout)
 
+    def broad_with_marks(self, marks):
+        data = json.loads((self.study / "showcase.json").read_text())
+        for i, svg in enumerate(marks):
+            (self.study / "art" / f"m{i}.svg").write_text(svg)
+            data["entries"][1 + i]["art"]["mark"] = f"art/m{i}.svg"
+        (self.study / "marks.json").write_text(json.dumps(data))
+        return run(self.study / "marks.json", "--out", self.out, "--broad")
+
+    def test_broad_resolves_use_references(self):
+        defs = '<defs><circle id="o" cx="50" cy="50" r="40"/><rect id="s" x="10" y="10" width="80" height="80"/></defs>'
+        head = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">'
+        result = self.broad_with_marks([f'{head}{defs}<use href="#o"/></svg>', f'{head}{defs}<use xlink:href="#s"/></svg>'])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("use identical mark artwork", result.stdout)
+
+    def test_broad_normalizes_scaled_viewbox(self):
+        a = (self.study / "art" / "a-mark.svg").read_text()
+        now = (self.study / "art" / "current-mark.svg").read_text()
+        result = self.broad_with_marks([
+            a,
+            a.replace('viewBox="0 0 100 100"', 'viewBox="0 0 200 200"').replace("M20 8h22v62h38v22H20z", "M40 16h44v124h76v44H40z"),
+            now,
+            now.replace('viewBox="0 0 100 100"', 'viewBox="0 0 200 200"')
+            .replace("M50 8a42 42 0 1 1 0 84a42 42 0 1 1 0-84zm0 18a24 24 0 1 0 0 48a24 24 0 1 0 0-48z", "M100 16a84 84 0 1 1 0 168a84 84 0 1 1 0-168zm0 36a48 48 0 1 0 0 96a48 48 0 1 0 0-96z")
+            .replace('cx="50" cy="50" r="9"', 'cx="100" cy="100" r="18"'),
+        ])
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A and B use identical mark artwork", result.stdout)
+        self.assertIn("C and D use identical mark artwork", result.stdout)
+        self.assertEqual(result.stdout.count("use identical mark artwork"), 2, result.stdout)
+
+    def test_broad_normalizes_translated_viewbox(self):
+        a = (self.study / "art" / "a-mark.svg").read_text()
+        now = (self.study / "art" / "current-mark.svg").read_text()
+        result = self.broad_with_marks([
+            a,
+            a.replace('viewBox="0 0 100 100"', 'viewBox="-50 -50 100 100"').replace("M20 8h22v62h38v22H20z", "M-30 -42h22v62h38v22H-30z"),
+            now,
+            now.replace('viewBox="0 0 100 100"', 'viewBox="50 50 100 100"').replace("M50 8a42", "M100 58a42").replace('cx="50" cy="50"', 'cx="100" cy="100"'),
+        ])
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A and B use identical mark artwork", result.stdout)
+        self.assertIn("C and D use identical mark artwork", result.stdout)
+        self.assertEqual(result.stdout.count("use identical mark artwork"), 2, result.stdout)
+
     def test_broad_counts_one_font_file_once(self):
         data = json.loads((self.study / "showcase.json").read_text())
         for f in data["fonts"]:
