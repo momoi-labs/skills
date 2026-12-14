@@ -455,11 +455,10 @@ def divergence_report(data: dict, base: Path) -> tuple[list[str], list[str]]:
     proposals = [(field, e) for field, e in indexed if e.get("status", "proposal") == "proposal"]
 
     def family(e: dict) -> str:
-        fid = e.get("font")
-        return families.get(fid, fid) if isinstance(fid, str) else ""
+        return families.get(e.get("font"), "") if isinstance(e.get("font"), str) else ""
 
     log = [f"{e.get('id')}: concept={e.get('concept') or '?'} silhouette={e.get('silhouette') or '?'} font={e.get('font') or '?'} family={family(e) or '?'}" for _, e in proposals]
-    errors = []
+    errors = [f"{e.get('id')}: font '{e.get('font')}' is not declared in fonts" for _, e in proposals if e.get("font") and not family(e)]
     concepts = {e.get("concept") for _, e in proposals if e.get("concept") in CONCEPTS}
     fonts = {family(e).casefold() for _, e in proposals if family(e)}
     if len(concepts) < 4:

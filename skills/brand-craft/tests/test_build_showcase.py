@@ -152,6 +152,18 @@ class Example(unittest.TestCase):
         self.assertIn("pl.style.mixBlendMode=s.blend", html)
         self.assertNotIn("i.style.mixBlendMode", html)
 
+    def test_broad_rejects_undeclared_fonts(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["fonts"] = []
+        (self.study / "nofonts.json").write_text(json.dumps(data))
+        result = run(self.study / "nofonts.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("FAIL: B: font 'plexmono' is not declared in fonts", result.stdout)
+        self.assertIn("4 distinct primary font families, found 0", result.stdout)
+        result = run(self.study / "nofonts.json", "--out", self.out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("GAP: entries[2] (B): font 'plexmono' is not listed in fonts", result.stdout)
+
     def test_two_approved_entries_are_rejected(self):
         data = json.loads((self.study / "showcase.json").read_text())
         data["entries"][2]["approved"] = True
