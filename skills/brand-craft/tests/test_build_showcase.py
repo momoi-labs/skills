@@ -146,11 +146,31 @@ class Example(unittest.TestCase):
         self.assertEqual(out["views"], ["overview", "sizes"])
         self.assertFalse(any(e["status"] == "current" for e in out["entries"]))
 
-    def test_scene_blend_applies_to_plane(self):
-        run(self.study / "showcase.json", "--out", self.out)
-        html = (self.out / "index.html").read_text()
-        self.assertIn("pl.style.mixBlendMode=s.blend", html)
-        self.assertNotIn("i.style.mixBlendMode", html)
+    def test_kit_cannot_export_uncleared_photo(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["scenes"][0]["cleared"] = False
+        shutil.copy(self.study / "scenes" / "wall.png", self.study / "art" / "texture.png")
+        (self.study / "art" / "linked.png").symlink_to("../scenes/wall.png")
+        for kit in (["scenes/wall.png"], ["art/linked.png"], ["art/texture.png"]):
+            data["entries"][1]["kit"] = kit
+            (self.study / "leak.json").write_text(json.dumps(data))
+            result = run(self.study / "leak.json", "--out", self.out)
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn("scene wall, whose rights are not cleared", result.stderr)
+            self.assertFalse((self.out / "downloads" / "a-media-kit.zip").exists())
+
+    def test_unmarked_archive_with_same_name_is_kept(self):
+        downloads = self.out / "downloads"
+        downloads.mkdir(parents=True)
+        with zipfile.ZipFile(downloads / "a-media-kit.zip", "w") as zf:
+            zf.writestr("mine.txt", "user archive")
+        before = (downloads / "a-media-kit.zip").read_bytes()
+        result = run(self.study / "showcase.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("was not made by this builder", result.stderr)
+        self.assertEqual((downloads / "a-media-kit.zip").read_bytes(), before)
+        self.assertEqual(run(self.study / "showcase.json", "--out", self.dir / "fresh").returncode, 0)
+        self.assertEqual(run(self.study / "showcase.json", "--out", self.dir / "fresh").returncode, 0)
 
     def test_broad_rejects_undeclared_fonts(self):
         data = json.loads((self.study / "showcase.json").read_text())
@@ -163,6 +183,12 @@ class Example(unittest.TestCase):
         result = run(self.study / "nofonts.json", "--out", self.out)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("GAP: entries[2] (B): font 'plexmono' is not listed in fonts", result.stdout)
+
+    def test_scene_blend_applies_to_plane(self):
+        run(self.study / "showcase.json", "--out", self.out)
+        html = (self.out / "index.html").read_text()
+        self.assertIn("pl.style.mixBlendMode=s.blend", html)
+        self.assertNotIn("i.style.mixBlendMode", html)
 
     def test_two_approved_entries_are_rejected(self):
         data = json.loads((self.study / "showcase.json").read_text())
