@@ -328,6 +328,11 @@ class Safety(unittest.TestCase):
         self.assert_rejected(self.svg('<rect fill="url(https://example.com/p)" width="1" height="1"/>'), "external or scripted value")
         self.assert_rejected(self.svg("<style>@import url(https://example.com/a.css);</style>"), "external reference in <style>")
 
+    def test_css_escapes_are_rejected(self):
+        self.assert_rejected(self.svg("<style>.a{fill:u\\72l(https://example.com/p)}</style>"), "backslash in <style>")
+        self.assert_rejected(self.svg('<rect style="fill:\\75rl(https://example.com/p)" width="1" height="1"/>'), "backslash in attribute 'style'")
+        self.assert_rejected(self.svg('<rect fill="u\\72l(https://example.com/p)" width="1" height="1"/>'), "backslash in attribute 'fill'")
+
     def kit_build(self, *files):
         study = self.dir / "s.json"
         study.write_text(json.dumps({"entries": [{"id": "A", "approved": True, "art": {"mark": "ok.svg"}, "kit": list(files)}]}))

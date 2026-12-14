@@ -178,7 +178,8 @@ photo is cleared. A real product capture (`captures`) is labeled as a capture.
 ### Safety
 
 The builder rejects SVG with scripts, event attributes, `foreignObject`,
-embedded images, external `href` or `url()`, DOCTYPE, and processing
+embedded images, external `href` or `url()`, backslashes in styles or
+attributes (CSS escapes), DOCTYPE, and processing
 instructions, in the gallery and in the archive. It removes the XML
 declaration. Raster files must match their extension. It rejects HTML and
 other active file types in `kit`. All text goes in
