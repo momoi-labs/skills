@@ -23,12 +23,12 @@ deterministic forensics and interactive CAD workbenches.
 Each mode works alone. A targeted request ("fix this favicon") goes straight
 to Audit, Refine or Ship. A request for new identity options starts at Explore.
 
-- **Explore** — discover the project (strategy, audience, UI, assets in use,
+- **Explore**: discover the project (strategy, audience, UI, assets in use,
   user feedback), record active, retired and uncertain assets, then propose
   six distinct directions by default across concept types, silhouettes and
   fonts. Test them uncaptioned first. Refine only the chosen one. See
   [references/explore-and-showcase.md](references/explore-and-showcase.md).
-- **Showcase** — present every direction and the current identity side by side
+- **Showcase**: present every direction and the current identity side by side
   in one offline gallery built from a study file with
   `scripts/build_showcase.py`: overview, photo scenes, type, product screens,
   sizes, and a media kit with downloads for the approved entry only. Works
