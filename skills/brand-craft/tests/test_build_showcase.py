@@ -257,7 +257,65 @@ class Example(unittest.TestCase):
         (self.study / "..\\..\\notes.txt").write_text("notes")
         (self.study / "notes.txt").symlink_to("..\\..\\notes.txt")
         data["entries"][1]["kit"] = ["notes.txt"]
-        self.assert_kit_rejected(data, "has a backslash or control character")
+        self.assert_kit_rejected(data, "is not valid on Windows")
+
+    def test_kit_rejects_names_invalid_on_windows(self):
+        for name in ("Wall?.txt", "CON.txt", "com1.md", "ab:c.txt", 'a"b.txt', "a|b.txt", "tab\x01.txt"):
+            data = json.loads((self.study / "showcase.json").read_text())
+            (self.study / name).write_text("notes")
+            data["entries"][1]["kit"] = [name]
+            with self.subTest(name=name):
+                self.assert_kit_rejected(data, "is not valid on Windows")
+
+    def test_blank_credit_or_license_keeps_photo_out_of_kit(self):
+        for key, value, gap in (("license", "   ", "photo rights not recorded"), ("credit", None, "photo credit not recorded"), ("credit", " ", "photo credit not recorded")):
+            data = json.loads((self.study / "showcase.json").read_text())
+            if value is None:
+                del data["scenes"][0][key]
+            else:
+                data["scenes"][0][key] = value
+            (self.study / "blank.json").write_text(json.dumps(data))
+            with self.subTest(key=key, value=value):
+                result = run(self.study / "blank.json", "--out", self.out)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"GAP: scenes[0] (wall): {gap}, preview only", result.stdout)
+                with zipfile.ZipFile(self.out / "downloads" / "a-media-kit.zip") as zf:
+                    self.assertNotIn("photos/wall.png", zf.namelist())
+                    self.assertIn("Excluded scene wall", zf.read("CREDITS.txt").decode())
+
+    def test_kit_rejects_same_photo_bytes_with_two_credits(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        shutil.copy(self.study / "scenes" / "wall.png", self.study / "scenes" / "wall-copy.png")
+        data["scenes"][1]["photo"] = "scenes/wall-copy.png"
+        data["scenes"][1]["license"] = "All rights reserved"
+        self.assert_kit_rejected(data, "scenes[1].photo: 'photos/wall-copy.png' has the same content as the photo of scenes[0].photo with a different credit or license")
+
+    def test_output_symlinks_are_refused(self):
+        outside = Path(tempfile.mkdtemp(dir=self.dir))
+        victim = outside / "victim.html"
+        victim.write_text("keep")
+        self.out.mkdir()
+        (self.out / "index.html").symlink_to(victim)
+        result = run(self.study / "showcase.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("is a symbolic link", result.stderr)
+        self.assertEqual(victim.read_text(), "keep")
+        self.assertEqual(list(outside.iterdir()), [victim])
+        (self.out / "index.html").unlink()
+        (self.out / "downloads").symlink_to(outside, target_is_directory=True)
+        result = run(self.study / "showcase.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("is a symbolic link", result.stderr)
+        self.assertEqual(list(outside.iterdir()), [victim])
+        self.assertFalse((self.out / "index.html").exists())
+        self.assertEqual(run(self.study / "showcase.json", "--out", self.dir / "other").returncode, 0)
+        shutil.move(self.dir / "other" / "downloads" / "a-media-kit.zip", outside / "a-media-kit.zip")
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["entries"][1]["approved"] = False
+        (self.study / "none.json").write_text(json.dumps(data))
+        result = run(self.study / "none.json", "--out", self.out)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertTrue((outside / "a-media-kit.zip").exists())
 
     def test_broad_ignores_color_when_comparing_artwork(self):
         art = self.study / "art"
