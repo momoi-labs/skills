@@ -84,7 +84,9 @@ The five views can be built together or alone with `--views`:
 downloads. Only the entry with `"approved": true` gets a download archive.
 Other entries say "Preview only". Each build removes the archives that an
 earlier build wrote, so a withdrawn approval leaves no old download. Other
-files in `downloads/` stay.
+files in `downloads/` stay. A build with only some views has an entry
+selector under the tabs, and the media kit Back button goes to the first
+view in the build.
 
 The toolbar toggles captions, comparison with the current identity, color or
 one color, and light or dark. State lives in the URL hash, so a link reopens
