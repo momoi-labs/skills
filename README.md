@@ -151,7 +151,7 @@ These wrap Matt Pocock's original skills with personal conventions (path naming,
 | `my-handoff`       | `handoff`    | Dated docs, OS temp path, slug naming, paste-ready prompt                                      |
 | `my-to-tickets`    | `to-tickets` | GitHub native `--parent` / `--blocked-by`, reconciliation, shared handoff, unlock waves        |
 | `my-implement`     | `implement`  | Native or T3 Code worktree, local validation loop, `my-commit`, PR publication                    |
-| `brand-craft`      | (none)       | Brand identity audit, interactive SVG CAD workbench, Kiso token alignment, and `docs/brand/` export |
+| `brand-craft`      | (none)       | Brand identity exploration, offline showcase gallery, SVG CAD workbench, Kiso token alignment, and `docs/brand/` export |
 | `codex-review`     | (none)       | Codex reviews the plan, each slice, and the branch until it approves, with a review log in the PR |
 | `my-commit`        | (none)       | Personal commit gate — inspect, stage explicitly, validate                                     |
 | `pickup`          | (none)       | Receiving side of `my-handoff` — reconciles a handoff against repo state, builds the session task list |

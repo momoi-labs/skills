@@ -1,12 +1,15 @@
 ---
 name: brand-craft
 description: >-
-  Audit, mathematically refine in an interactive SVG CAD workbench, and ship
-  production brand kits (`docs/brand/` + React `BrandMark`) aligned with Momoi
-  Labs and Kiso design tokens. Use when the user asks (in English or
-  Portuguese) to review, fix, polish, scale-check, dark-mode-tune, pick
-  typography for, or export a logo, favicon, wordmark, or brand identity.
-argument-hint: "Path to repo, brand asset, or board, plus the goal (audit, refine, or ship)"
+  Explore new identity directions, showcase them in an offline gallery with
+  photos, type, product screens and sizes, audit, mathematically refine in an
+  interactive SVG CAD workbench, and ship production brand kits (`docs/brand/`
+  + React `BrandMark`) aligned with Momoi Labs and Kiso design tokens. Use when
+  the user asks (in English or Portuguese) to propose new logos, compare logo
+  options, build a media kit, review, fix, polish, scale-check,
+  dark-mode-tune, pick typography for, or export a logo, favicon, wordmark, or
+  brand identity.
+argument-hint: "Path to repo, brand asset, or board, plus the goal (explore, showcase, audit, refine, or ship)"
 ---
 
 # Brand Craft
@@ -17,6 +20,20 @@ deterministic forensics and interactive CAD workbenches.
 
 ## Pick the mode
 
+Each mode works alone. A targeted request ("fix this favicon") goes straight
+to Audit, Refine or Ship. A request for new identity options starts at Explore.
+
+- **Explore** — discover the project (strategy, audience, UI, assets in use,
+  user feedback), record active, retired and uncertain assets, then propose
+  six distinct directions by default across concept types, silhouettes and
+  fonts. Test them uncaptioned first. Refine only the chosen one. See
+  [references/explore-and-showcase.md](references/explore-and-showcase.md).
+- **Showcase** — present every direction and the current identity side by side
+  in one offline gallery built from a study file with
+  `scripts/build_showcase.py`: overview, photo scenes, type, product screens,
+  sizes, and a media kit with downloads for the approved entry only. Works
+  for one existing identity too. See
+  [references/explore-and-showcase.md](references/explore-and-showcase.md).
 - **Audit** — diagnose an existing repository (`docs/brand/`, `public/favicon.svg`,
   `og.png`, `tokens.css`) or presentation board. Run deterministic checks, keep
   the target repository read-only unless edits are requested, and present clear
