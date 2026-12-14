@@ -259,6 +259,35 @@ class Example(unittest.TestCase):
         data["entries"][1]["kit"] = ["notes.txt"]
         self.assert_kit_rejected(data, "has a backslash or control character")
 
+    def test_broad_ignores_color_when_comparing_artwork(self):
+        art = self.study / "art"
+        (art / "recolor.svg").write_text((art / "a-mark.svg").read_text().replace("#1f6f5c", "RGB(200, 30, 30)"))
+        (art / "named.svg").write_text((art / "a-mark.svg").read_text().replace('fill="#1f6f5c"', "fill='navy'"))
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["entries"][2]["art"]["mark"] = "art/recolor.svg"
+        data["entries"][3]["art"]["mark"] = "art/named.svg"
+        (self.study / "recolor.json").write_text(json.dumps(data))
+        result = run(self.study / "recolor.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A and B use identical mark artwork", result.stdout)
+        self.assertIn("A and C use identical mark artwork", result.stdout)
+
+    def test_broad_counts_one_font_file_once(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        for f in data["fonts"]:
+            f["file"] = "fonts/Fraunces.ttf"
+        (self.study / "onefile.json").write_text(json.dumps(data))
+        result = run(self.study / "onefile.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("4 distinct primary font families, found 1", result.stdout)
+        for f in data["fonts"]:
+            del f["family"]
+        (self.study / "onefile.json").write_text(json.dumps(data))
+        result = run(self.study / "onefile.json", "--out", self.out, "--broad")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("FAIL: fonts[0] (fraunces): family name missing", result.stdout)
+        self.assertIn("4 distinct primary font families, found 0", result.stdout)
+
     def test_kit_rejects_one_photo_with_two_credits(self):
         data = json.loads((self.study / "showcase.json").read_text())
         data["scenes"][1]["photo"] = "scenes/wall.png"
