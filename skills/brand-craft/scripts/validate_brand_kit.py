@@ -47,6 +47,7 @@ MASKABLE_SIZES = (192, 512)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 ALLOWED_MONO_HEX = {"#fff", "#ffffff", "#000", "#000000"}
 HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+VIEWBOX_NUMBER_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
 def local_tag(tag: str) -> str:
@@ -64,6 +65,16 @@ def is_grayscale_hex(h: str) -> bool:
     return s[0:2] == s[2:4] == s[4:6]
 
 
+def parse_viewbox_strict(value: str) -> list[float] | None:
+    parts = re.split(r"\s*,\s*|\s+", value.strip())
+    if len(parts) != 4 or not all(VIEWBOX_NUMBER_RE.fullmatch(p) for p in parts):
+        return None
+    numbers = [float(p) for p in parts]
+    if not all(math.isfinite(v) for v in numbers):
+        return None
+    return numbers
+
+
 def check_svg_tree(svg_path: Path, is_mono: bool, must_be_square: bool, allow_origin: bool = False) -> list[str]:
     errors: list[str] = []
     raw = svg_path.read_text(encoding="utf-8", errors="replace")
@@ -73,19 +84,21 @@ def check_svg_tree(svg_path: Path, is_mono: bool, must_be_square: bool, allow_or
         return [f"{svg_path.name}: XML parse error: {exc}"]
 
     vb_raw = root.attrib.get("viewBox", "")
-    vb = [float(x) for x in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?)", vb_raw)]
-    if len(vb) != 4:
-        errors.append(f"{svg_path.name}: missing 4-number viewBox")
+    if allow_origin:
+        vb = parse_viewbox_strict(vb_raw)
+        if vb is None:
+            errors.append(f"{svg_path.name}: viewBox must be exactly four finite numbers (got '{vb_raw}')")
+        elif vb[2] <= 0 or vb[3] <= 0:
+            errors.append(f"{svg_path.name}: viewBox width and height must be positive (got '{vb_raw}')")
     else:
-        if allow_origin:
-            if not all(math.isfinite(v) for v in vb):
-                errors.append(f"{svg_path.name}: viewBox values must be finite (got '{vb_raw}')")
-            if vb[2] <= 0 or vb[3] <= 0:
-                errors.append(f"{svg_path.name}: viewBox width and height must be positive (got '{vb_raw}')")
+        vb = [float(x) for x in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?)", vb_raw)]
+        if len(vb) != 4:
+            errors.append(f"{svg_path.name}: missing 4-number viewBox")
+            vb = None
         elif abs(vb[0]) > 1e-3 or abs(vb[1]) > 1e-3:
             errors.append(f"{svg_path.name}: viewBox origin must be 0 0 (got '{vb_raw}')")
-        if must_be_square and abs(vb[2] - vb[3]) > 1e-2:
-            errors.append(f"{svg_path.name}: expected square viewBox (got {vb[2]:g}x{vb[3]:g})")
+    if vb and must_be_square and abs(vb[2] - vb[3]) > 1e-2:
+        errors.append(f"{svg_path.name}: expected square viewBox (got {vb[2]:g}x{vb[3]:g})")
 
     def walk(el: ET.Element, in_mask_or_grad: bool) -> None:
         tag = local_tag(el.tag)
@@ -148,20 +161,38 @@ def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
         raise ValueError("not a PNG file")
     pos = 8
     header = None
+    trns = None
     idat = bytearray()
-    while pos + 8 <= len(data):
+    ended = False
+    while pos < len(data):
+        if pos + 12 > len(data):
+            raise ValueError("truncated PNG chunk")
         (length,) = struct.unpack(">I", data[pos : pos + 4])
         ctype = data[pos + 4 : pos + 8]
+        if pos + 12 + length > len(data):
+            raise ValueError(f"truncated PNG chunk {ctype!r}")
         chunk = data[pos + 8 : pos + 8 + length]
+        (crc,) = struct.unpack(">I", data[pos + 8 + length : pos + 12 + length])
+        if zlib.crc32(ctype + chunk) & 0xFFFFFFFF != crc:
+            raise ValueError(f"bad CRC in PNG chunk {ctype!r}")
         pos += 12 + length
+        if header is None and ctype != b"IHDR":
+            raise ValueError("IHDR must be the first PNG chunk")
         if ctype == b"IHDR":
+            if header is not None or length != 13:
+                raise ValueError("malformed IHDR chunk")
             header = struct.unpack(">IIBBBBB", chunk)
+        elif ctype == b"tRNS":
+            trns = chunk
         elif ctype == b"IDAT":
             idat += chunk
         elif ctype == b"IEND":
+            ended = True
             break
     if header is None:
         raise ValueError("missing IHDR chunk")
+    if not ended:
+        raise ValueError("truncated PNG: missing IEND chunk")
     width, height, depth, color_type, _, _, interlace = header
     channels = {2: 3, 6: 4}.get(color_type)
     if depth != 8 or channels is None or interlace != 0:
@@ -169,6 +200,12 @@ def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
             f"unsupported PNG format (bit depth {depth}, color type {color_type}, interlace {interlace}); "
             "export 8-bit non-interlaced RGB or RGBA"
         )
+    key = None
+    if trns is not None:
+        if color_type != 2 or len(trns) != 6:
+            raise ValueError(f"malformed tRNS chunk for color type {color_type}")
+        samples = struct.unpack(">HHH", trns)
+        key = bytes(samples) if max(samples) <= 255 else None
     try:
         raw = zlib.decompress(bytes(idat))
     except zlib.error as exc:
@@ -203,7 +240,8 @@ def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
         if channels == 3:
             rgba = bytearray()
             for i in range(0, stride, 3):
-                rgba += line[i : i + 3] + b"\xff"
+                px = bytes(line[i : i + 3])
+                rgba += px + (b"\x00" if px == key else b"\xff")
             rows.append(bytes(rgba))
         else:
             rows.append(bytes(line))
@@ -326,7 +364,8 @@ def main() -> None:
     for png in args.maskable:
         errors.extend(check_maskable_png(Path(png), background, args.maskable_tolerance))
 
-    print(f"Checked {len(svgs)} SVGs in {bdir} (profile: {args.profile})")
+    suffix = "" if args.profile == "separate-symbol" else f" (profile: {args.profile})"
+    print(f"Checked {len(svgs)} SVGs in {bdir}{suffix}")
     if args.maskable:
         print(f"Checked {len(args.maskable)} maskable PNGs against {args.maskable_background}")
     for w in warnings:
