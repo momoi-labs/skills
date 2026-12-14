@@ -86,10 +86,14 @@ def sanitize_svg(path: Path, field: str) -> bytes:
                 raise StudyError(f"{field}: event attribute '{name}' is not allowed in SVG")
             if key in HREF_ATTRS and not value.strip().startswith("#"):
                 raise StudyError(f"{field}: external reference '{value}' is not allowed in SVG")
+            if "\\" in value:
+                raise StudyError(f"{field}: backslash in attribute '{name}' is not allowed in SVG")
             low = value.lower()
             if "javascript:" in low or "@import" in low or re.search(r"url\(\s*['\"]?(?!#)", low):
                 raise StudyError(f"{field}: external or scripted value in attribute '{name}' is not allowed")
         if tag == "style" and el.text:
+            if "\\" in el.text:
+                raise StudyError(f"{field}: backslash in <style> is not allowed in SVG")
             low = el.text.lower()
             if "@import" in low or "javascript:" in low or re.search(r"url\(\s*['\"]?(?!#)", low):
                 raise StudyError(f"{field}: external reference in <style> is not allowed")
