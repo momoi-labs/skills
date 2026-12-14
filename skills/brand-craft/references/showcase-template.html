@@ -26,6 +26,7 @@ nav.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:1
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .card{display:flex;flex-direction:column;gap:8px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;min-width:0}
 .card[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.card strong,#detail h2,#detail dd,#selection{overflow-wrap:anywhere}
 .tile{display:flex;align-items:center;justify-content:center;height:140px;border-radius:8px;background:#fbfaf7;border:1px solid var(--line)}
 :root[data-theme=dark] .tile{background:#0f1012}
 .tile img{max-width:70%;max-height:70%}
