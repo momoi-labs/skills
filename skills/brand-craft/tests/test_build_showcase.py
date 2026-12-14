@@ -159,6 +159,20 @@ class Example(unittest.TestCase):
             self.assertIn("scene wall, whose rights are not cleared", result.stderr)
             self.assertFalse((self.out / "downloads" / "a-media-kit.zip").exists())
 
+    def test_cleared_scene_cannot_reuse_uncleared_photo(self):
+        data = json.loads((self.study / "showcase.json").read_text())
+        data["scenes"][0]["cleared"] = False
+        shutil.copy(self.study / "scenes" / "wall.png", self.study / "scenes" / "copy.png")
+        (self.study / "scenes" / "linked.png").symlink_to("wall.png")
+        for photo in ("scenes/wall.png", "scenes/copy.png", "scenes/linked.png", "scenes/sign-occlusion.png"):
+            data["scenes"][1]["photo"] = photo
+            data["scenes"][2]["cleared"] = photo != "scenes/sign-occlusion.png"
+            (self.study / "reuse.json").write_text(json.dumps(data))
+            result = run(self.study / "reuse.json", "--out", self.out)
+            self.assertEqual(result.returncode, 2, photo + result.stdout)
+            self.assertIn("whose rights are not cleared", result.stderr)
+            self.assertFalse((self.out / "downloads").exists())
+
     def test_unmarked_archive_with_same_name_is_kept(self):
         downloads = self.out / "downloads"
         downloads.mkdir(parents=True)
