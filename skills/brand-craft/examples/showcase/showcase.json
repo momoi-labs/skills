@@ -1,0 +1,30 @@
+{
+  "title": "Lumen identity study",
+  "brand": "Lumen",
+  "lang": "en",
+  "fonts": [
+    {"id": "fraunces", "family": "Fraunces", "file": "fonts/Fraunces.ttf", "license": "SIL OFL 1.1", "source": "https://fonts.google.com/specimen/Fraunces"},
+    {"id": "space", "family": "Space Grotesk", "file": "fonts/SpaceGrotesk.ttf", "license": "SIL OFL 1.1", "source": "https://fonts.google.com/specimen/Space+Grotesk"},
+    {"id": "plexmono", "family": "IBM Plex Mono", "file": "fonts/IBMPlexMono.ttf", "license": "SIL OFL 1.1", "source": "https://fonts.google.com/specimen/IBM+Plex+Mono"},
+    {"id": "bricolage", "family": "Bricolage Grotesque", "file": "fonts/BricolageGrotesque.ttf", "license": "SIL OFL 1.1", "source": "https://fonts.google.com/specimen/Bricolage+Grotesque"}
+  ],
+  "scenes": [
+    {"id": "wall", "label": "Painted wall", "photo": "scenes/wall.png", "size": [960, 640], "quad": [[300, 140], [660, 160], [660, 400], [300, 420]], "plane": [3, 2], "art": "lockup", "blend": "multiply", "credit": "Synthetic scene from make_assets.py", "license": "CC0 1.0", "cleared": true},
+    {"id": "card", "label": "Business card", "photo": "scenes/card.png", "size": [960, 640], "quad": [[250, 170], [700, 120], [740, 470], [290, 540]], "plane": [4, 3], "art": "mark", "blend": "multiply", "credit": "Synthetic scene from make_assets.py", "license": "CC0 1.0", "cleared": true},
+    {"id": "sign", "label": "Street sign with occlusion", "photo": "scenes/sign.png", "occlusion": "scenes/sign-occlusion.png", "size": [960, 640], "quad": [[330, 150], [650, 170], [650, 410], [330, 430]], "plane": [4, 3], "art": "mark", "blend": "multiply", "credit": "Synthetic scene from make_assets.py", "license": "CC0 1.0", "cleared": true}
+  ],
+  "screens": [
+    {"id": "app", "label": "App header", "image": "screens/app.png", "size": [1280, 800], "placements": [{"label": "header", "art": "lockup", "x": 24, "y": 18, "w": 160, "h": 28, "bg": "#fafaf8"}]},
+    {"id": "tab", "label": "Browser tab", "image": "screens/tab.png", "size": [640, 200], "placements": [{"label": "favicon", "art": "mark", "x": 20, "y": 15, "w": 16, "h": 16, "bg": "#ffffff"}]}
+  ],
+  "entries": [
+    {"id": "now", "name": "Current ring", "status": "current", "concept": "abstract-symbol", "silhouette": "ring with center dot", "font": "space", "rationale": "Identity in use today.", "art": {"mark": "art/current-mark.svg", "mark_dark": "art/current-mark-dark.svg", "lockup": "art/current-lockup.svg"}},
+    {"id": "A", "name": "Corner initial", "concept": "integrated-initial", "silhouette": "L corner", "font": "space", "rationale": "The initial frames content like a page corner.", "tradeoff": "Close to generic letter marks.", "approved": true, "art": {"mark": "art/a-mark.svg", "mark_dark": "art/a-mark-dark.svg", "lockup": "art/a-lockup.svg"}},
+    {"id": "B", "name": "Stacked lines", "concept": "product-metaphor", "silhouette": "three stepped bars", "font": "plexmono", "rationale": "Lines of notes that get shorter as they resolve.", "tradeoff": "Reads as a menu icon at 16 px.", "art": {"mark": "art/b-mark.svg", "mark_dark": "art/b-mark-dark.svg", "lockup": "art/b-lockup.svg"}},
+    {"id": "C", "name": "Friendly face", "concept": "character", "silhouette": "round face", "font": "bricolage", "rationale": "A calm helper for first-time users.", "tradeoff": "Less serious for enterprise buyers.", "art": {"mark": "art/c-mark.svg", "mark_dark": "art/c-mark-dark.svg", "lockup": "art/c-lockup.svg"}},
+    {"id": "D", "name": "Lamp", "concept": "product-metaphor", "silhouette": "bulb with base", "font": "fraunces", "rationale": "Lumen means light; the lamp is literal.", "tradeoff": "Common metaphor in the category.", "art": {"mark": "art/d-mark.svg", "mark_dark": "art/d-mark-dark.svg", "lockup": "art/d-lockup.svg"}},
+    {"id": "E", "name": "Letter pair", "concept": "type-only", "silhouette": "lu ligature", "font": "fraunces", "rationale": "The name carries the identity without a symbol.", "tradeoff": "Needs the name to be known.", "art": {"mark": "art/e-mark.svg", "mark_dark": "art/e-mark-dark.svg", "lockup": "art/e-lockup.svg"}},
+    {"id": "F", "name": "Diamond", "concept": "abstract-symbol", "silhouette": "nested diamond", "font": "bricolage", "rationale": "A focus point inside a frame.", "tradeoff": "Abstract; needs repetition to own it.", "art": {"mark": "art/f-mark.svg", "mark_dark": "art/f-mark-dark.svg", "lockup": "art/f-lockup.svg"}},
+    {"id": "old", "name": "Retired wave", "status": "retired", "art": {"mark": "art/retired-not-shipped.svg"}}
+  ]
+}

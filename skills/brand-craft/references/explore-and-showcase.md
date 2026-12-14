@@ -1,0 +1,168 @@
+# Explore and Showcase
+
+Use this guide when the user wants new identity directions (Explore) or wants
+to see directions in real contexts (Showcase). For a targeted fix, such as
+"fix this favicon", skip it and go straight to Audit, Refine or Ship.
+
+## Explore
+
+### 1. Discover before drawing
+
+Read the project before you propose shapes:
+
+- strategy, audience and the words the product uses about itself;
+- UI rhythm: density, type, radius, color tokens;
+- assets in use on real surfaces: header, favicon, app icon, social card;
+- user feedback in this conversation.
+
+Record each asset as `active`, `retired` or `uncertain`. An explicit user
+rejection ("that logo is not used anymore") overrides files on disk. Never use
+a retired mark as inspiration, comparison or export. Ask before you label an
+ambiguous mark as current. Never delete assets on your own.
+
+### 2. Diverge
+
+For a new identity, default to six original directions unless the user asks
+for another number. Spread them across these concept types:
+
+| Concept | Example silhouette |
+| --- | --- |
+| `type-only` | The name alone, with a custom detail |
+| `integrated-initial` | The initial is part of the name, never repeated beside it |
+| `character` | A face or figure tied to the audience |
+| `abstract-symbol` | A shape that owns a silhouette |
+| `product-metaphor` | An object or action from the product |
+
+For each direction, record: stable ID, concept, silhouette, primary font family,
+a reason grounded in the product, the trade-off, and font alternatives with
+license and source. Use the user's original brand as information, then move
+away from it. Propose fonts beyond the current one.
+
+Reject a direction that differs from another only in color, size or weight.
+That is a variant, not a concept.
+
+For a broad study, `build_showcase.py --broad` prints one `DIRECTION` line per
+proposal and fails unless it finds at least 4 concept types, 4 distinct font
+families, and no pair with the same concept, silhouette and font. Do not use
+`--broad` for a narrow study the user directed.
+
+### 3. Test cold, then caption
+
+Build the gallery with `--blind` first. Show the uncaptioned overview, ask what
+each mark looks like, and only then turn captions on. Keep a short preference
+log with the IDs the user liked or rejected. Keep studies versioned and
+outside the product repository. Refine only the chosen direction.
+
+## Showcase
+
+### Build the gallery
+
+```bash
+python3 -I <skill-dir>/scripts/build_showcase.py path/to/study/showcase.json \
+  --out path/to/study/gallery [--views overview,photos,type,product,sizes,kit] \
+  [--blind] [--broad] [--require-complete]
+```
+
+The output folder holds one offline `index.html` with every asset embedded,
+plus `downloads/` for the approved entry. Open it from disk; it needs no
+server and no network. Keep the study and the output outside Git.
+
+The five views can be built together or alone with `--views`:
+
+- `overview`: the current identity, when there is one, and every proposal with
+  equal weight. Select an entry to see its detail.
+- `photos`: the same scenes, crops and plane for every entry.
+- `type`: the brand name rendered in every listed font, with load status. The
+  outlined artwork never changes.
+- `product`: each product screen, whole and at actual size (1:1).
+- `sizes`: 128 to 16 px on light and dark, with a dashed box to check padding.
+
+`kit` opens the media kit of the selected entry: all views for that entry plus
+downloads. Only the entry with `"approved": true` gets a download archive.
+Other entries say "Preview only".
+
+The toolbar toggles captions, comparison with the current identity, color or
+one color, and light or dark. State lives in the URL hash, so a link reopens
+the same view, entry and options.
+
+### Study file
+
+Start from `examples/showcase/showcase.json`. Paths are relative to the study
+file. Absolute paths, `..`, and symlinks that leave the folder are rejected.
+
+- `entries[]`: `id`, `name`, `status` (`current`, `proposal`, `retired`),
+  `approved`, `concept`, `silhouette`, `font`, `rationale`, `tradeoff`,
+  `art` (`mark`, `mark_dark`, `mark_mono`, `lockup`, `lockup_dark`,
+  `lockup_mono`), optional `captures` (real product screenshots per screen ID)
+  and `kit` (extra files for the approved archive). Retired entries are
+  dropped from every view and download.
+- `fonts[]`: `id`, `family`, `file`, `license`, `source`.
+- `scenes[]`: `id`, `label`, `photo`, `size` in photo pixels, `quad` (four
+  corners: top-left, top-right, bottom-right, bottom-left), `plane` aspect,
+  `art` (`mark` or `lockup`), `blend`, optional `occlusion`, `credit`,
+  `license`, `cleared`.
+- `screens[]`: `id`, `label`, `image`, `size`, `placements[]` with `x`, `y`,
+  `w`, `h` in screenshot pixels, `art`, `bg` to cover the old logo, `dark`.
+- `labels`: optional UI text in the project's language.
+
+Take placement sizes from the real product: measure the header logo and
+favicon boxes in the running app.
+
+### Example
+
+```bash
+cp -r <skill-dir>/examples/showcase /tmp/showcase-example
+python3 -I /tmp/showcase-example/make_assets.py
+python3 -I <skill-dir>/scripts/build_showcase.py /tmp/showcase-example/showcase.json \
+  --out /tmp/showcase-example/gallery --broad
+```
+
+`make_assets.py` draws synthetic scenes and product screens (CC0). The example
+lists four SIL OFL fonts but ships no font files. Download them from the
+listed `source` into `fonts/` with the listed file names. Without them the
+gallery still builds, marks each font as missing, and reports gaps.
+
+### Photo compositing recipe
+
+The gallery composites the exact vector, never a redrawn copy:
+
+1. Pick blank, rights-cleared photos that fit the audience. Generated photos
+   are fine for blank scenes. Never ask an image model to draw the logo.
+2. Measure the four corners of the surface where the logo goes. Put them in
+   `quad`, and set `plane` to that surface's aspect.
+3. The gallery maps a flat plane onto the quad with a CSS `matrix3d`
+   homography, fits the artwork inside it, and blends it with `multiply` so
+   the photo texture shows through.
+4. For an object in front of the surface, add an `occlusion` PNG of the same
+   size with only that object opaque.
+5. Every entry uses the same scenes, quads and plane, so the scale is equal.
+
+To export one composite as PNG at the photo's native size, open the solo view
+in headless Chromium:
+
+```bash
+chromium --headless --screenshot=wall-A.png --window-size=960,640 \
+  "file:///path/to/gallery/index.html#solo=wall&id=A"
+```
+
+Composites are simulations. The gallery labels them, and labels whether the
+photo is cleared. A real product capture (`captures`) is labeled as a capture.
+
+### When sources are missing
+
+- No suitable photos: use the synthetic generator or ask the user for blank
+  photos with rights. Do not use photos with unknown rights in a download.
+- No font files: list the font with `license` and `source` and leave `file`
+  out or missing. The gallery shows "Missing" for that font.
+- No current identity: leave out the `current` entry. Comparison turns off
+  and says so.
+- Any gap: the build prints `GAP:` lines and `INCOMPLETE`. Do not call the
+  comparison finished. Use `--require-complete` to fail the build instead.
+
+### Safety
+
+The builder rejects SVG with scripts, event attributes, `foreignObject`,
+embedded images, external `href` or `url()`, and DOCTYPE. All text goes in
+through `textContent`. The page has a strict Content Security Policy and
+loads nothing from the network. Do not put private data in study files you
+share.
