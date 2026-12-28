@@ -16,14 +16,20 @@ GIT_WILDCARD = re.compile(r"Bash\s*\(\s*git\s+\*\s*\)", re.I)
 PAYLOAD = re.compile(r"""\.replace\s*\(\s*["']__PAYLOAD__["']\s*,\s*json\.dumps\s*\(""")
 ESCAPE = re.compile(r"""\s*\.replace\s*\(\s*["']<["']\s*,\s*["']\\\\u003[cC]["']\s*\)""")
 ENDORSEMENT = re.compile(
-    r"momoi[ -]labs(?:['’]s?)?(?:\s+(?:official|small|dark|light|brand|logo)){0,4}"
-    r"\s+(?:lockup|endorsement)|momoi-labs/web/docs/brand/lockup|by momoi labs"
-    r"|(?:endorsement|lockup)\s+(?:for|of|from)\s+momoi labs", re.I
+    r"(?:momoi[ -]labs|publisher)(?:['’]s?)?(?: (?:official|small|dark|light|brand|logo)){0,4}"
+    r" (?:lockup|endorsement|logo)\b|momoi-labs/web/docs/brand/lockup|by momoi labs"
+    r"|(?:endorsement|lockup|logo) (?:for|of|from) momoi labs|\[\s*//\s*\] momoi labs", re.I
 )
-OPT_IN = re.compile(
-    r"opt[ -]in|only (?:if|when|on|upon)|explicit(?:ly)? request"
-    r"|(?:never|do not) (?:add|use|embed|include)", re.I
+ENDORSEMENT_REQUEST = (
+    r"(?:only )?(?:(?:if|when) (?:the (?:user|organization|publisher) )?"
+    r"(?:explicitly )?(?:requested|asked|requests it|asks for it)"
+    r"|(?:on|upon) (?:an? )?(?:explicit )?request)"
 )
+OPT_IN_BEFORE = re.compile(
+    rf"\b(?:(?:never|do not|{ENDORSEMENT_REQUEST},?) (?:add|use|embed|include|place) (?:the )?"
+    r"(?:official |small )*|opt[ -]in )$", re.I
+)
+OPT_IN_AFTER = re.compile(rf" (?:(?:is )?opt[ -]in|{ENDORSEMENT_REQUEST})\b", re.I)
 
 
 def scalar(value):
@@ -173,8 +179,11 @@ def safety_checks(path, text):
     if "brand-craft" in path.parts:
         plain = re.sub(r"[*_`]", "", text)
         for sentence in re.split(r"(?<=[.!?])\s+|\n\s*\n", plain):
-            if ENDORSEMENT.search(sentence) and not OPT_IN.search(sentence):
-                yield "Momoi Labs endorsement must be opt-in"
+            sentence = " ".join(sentence.split())
+            for match in ENDORSEMENT.finditer(sentence):
+                if not (OPT_IN_BEFORE.search(sentence, 0, match.start())
+                        or OPT_IN_AFTER.match(sentence, match.end())):
+                    yield "Momoi Labs or publisher endorsement must be opt-in"
         if re.search(r"""getElementById\(["']brand-sub["']\)\s*\.innerHTML""", text):
             yield "render the workbench subtitle as text"
 
