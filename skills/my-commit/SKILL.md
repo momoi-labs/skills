@@ -2,7 +2,7 @@
 name: my-commit
 description: Create a well-formatted git commit following conventional commit standards
 disable-model-invocation: true
-allowed-tools: Bash(git *)
+allowed-tools: Bash(git status *), Bash(git diff *), Bash(git commit *), Bash(git log *), Bash(git rev-parse *), Bash(git show *)
 ---
 
 Create well-formatted git commits following project commit conventions.
@@ -11,7 +11,9 @@ Create well-formatted git commits following project commit conventions.
 
 When invoked, create a git commit following these steps:
 
-1. **Analyze changes**: Run `git status` and `git diff --staged` to understand what will be committed
+1. **Analyze changes**. Inspect `git status` and the entire staged diff with
+   `git diff --staged`. Stop on unrelated changes, credentials, private keys,
+   tokens or other secrets. Report affected paths without printing values.
 2. **Determine type**: Choose the appropriate commit type based on changes:
    - `feat`: New feature or capability
    - `fix`: Bug fix
@@ -27,23 +29,25 @@ When invoked, create a git commit following these steps:
 
 3. **Format commit message**:
    ```
-   <type>[optional scope][!]: <subject line (max 50 characters)>
+   <type>[optional scope][!]: <subject>
 
    <body: lines wrapped at 80 columns, focus on WHY not WHAT>
    ```
 
-4. **Create commit**: Use `git commit -s` with the formatted message
+4. **Create commit**. Send the formatted message on stdin to `git commit -s -F -`.
 
 ## Rules
 
-- **Title**: Maximum 50 characters, lowercase, no period
+- **Title**. Keep the entire first line lowercase and at most 50 characters,
+  including type, optional scope, `!`, colon and space. Omit the final period.
 - **Optional scope**: Add a `(scope)` after the type when it helps, e.g. `feat(api): ...`
 - **Breaking change**: Append `!` before the colon, e.g. `feat(api)!: ...`
 - **Body**: Lines wrapped at 80 columns maximum
 - **Sign-off required**: Always use `-s` flag
 - **Focus on problem solved**: Describe why, not implementation details
-- **No AI references**: Never add AI assistant names as co-author or in commit messages
-- **No AI attribution**: Never include "Generated with", "Assisted-by", or similar lines
+- **Product content**. Name AI products or features when they are the subject
+  of the change. Never credit an assistant for creating the commit. Omit AI
+  co-authors, "Generated with", "Assisted-by" and similar attribution lines.
 
 ## Example
 
@@ -60,8 +64,7 @@ large local development workflows by raising file descriptor limit to 10240.
 1. Check staged changes with `git status` and `git diff --staged`
 2. If nothing staged, show error and suggest `git add`
 3. Generate commit message following format above
-4. Execute: `git commit -s -m "$(cat <<'EOF'
-<formatted message>
-EOF
-)"`
-5. Confirm with `git log -1 --oneline`
+4. Pass the message directly on stdin without shell interpolation. If a
+   heredoc is necessary, use a quoted unique delimiter verified absent from
+   every message line.
+5. Confirm with `git log -1 --oneline`.

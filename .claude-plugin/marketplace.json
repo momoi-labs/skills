@@ -9,7 +9,7 @@
       "name": "workflow",
       "displayName": "Momoi Labs: Workflow",
       "source": "./",
-      "description": "Idea-to-ship workflow skills: repo setup, tickets, implementation, commits, and handoffs.",
+      "description": "Product strategy, brand design, repo setup, tickets, implementation, review, commits, handoffs, container images, and PostgreSQL research.",
       "skills": [
         "./skills/brand-craft",
         "./skills/codex-review",
