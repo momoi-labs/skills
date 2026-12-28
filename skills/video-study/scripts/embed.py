@@ -15,6 +15,9 @@ import sys
 def main(root):
     d = pathlib.Path(root).resolve()
     source = d / "summary.src.html"
+    output = d / "summary.html"
+    if source.is_symlink() or output.is_symlink():
+        sys.exit("summary paths must not be symlinks")
     if not source.is_file():
         sys.exit(f"missing source: {source}")
     src = source.read_text(encoding="utf-8")
@@ -36,7 +39,7 @@ def main(root):
     out = re.sub(r"\{\{IMG:([\w-]+)\}\}", sub, src)
     if "{{" in out:
         sys.exit("unresolved placeholder in summary")
-    (d / "summary.html").write_text(out, encoding="utf-8")
+    output.write_text(out, encoding="utf-8")
     print(f"{len(out) // 1024} KB, {out.count('data:image/jpeg')} images")
 
 

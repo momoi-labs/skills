@@ -36,7 +36,9 @@ def run(cmd):
     def invoke(args):
         try:
             return subprocess.run(args, capture_output=True, text=True,
-                                  errors="replace", stdin=subprocess.DEVNULL)
+                                  errors="replace", stdin=subprocess.DEVNULL, timeout=600)
+        except subprocess.TimeoutExpired:
+            sys.exit(f"{args[0]} timed out")
         except FileNotFoundError:
             sys.exit(f"{args[0]} not found on PATH")
 
@@ -47,6 +49,14 @@ def run(cmd):
     if r.returncode:
         sys.exit(f"{cmd[0]} failed: {r.stderr.strip()[-400:]}")
     return r.stdout
+
+
+def render(cmd, dest):
+    if dest.is_symlink() or dest.parent.is_symlink():
+        sys.exit(f"refusing symlinked output: {dest}")
+    run([*cmd, str(dest)])
+    if not dest.is_file() or not dest.stat().st_size:
+        sys.exit(f"ffmpeg produced no output: {dest}")
 
 
 def duration(video):
@@ -67,8 +77,7 @@ def grab(video, second, dest, vf, quality=4):
            "-frames:v", "1", "-abort_on", "empty_output"]
     if vf:
         cmd += ["-vf", vf]
-    cmd += ["-q:v", str(quality), str(dest)]
-    run(cmd)
+    render([*cmd, "-q:v", str(quality)], dest)
 
 
 def candidates(a):
@@ -101,9 +110,8 @@ def candidates(a):
                         for k in range(len(files)))
                 + "".join(f"[v{k}]" for k in range(len(files)))
                 + f"xstack=inputs={len(files)}:layout={layout}[o]",
-                "-map", "[o]", "-frames:v", "1", "-q:v", "4",
-                str(sheets / f"sheet{n:02d}.jpg")]
-        run(cmd)
+                "-map", "[o]", "-frames:v", "1", "-q:v", "4"]
+        render(cmd, sheets / f"sheet{n:02d}.jpg")
         print(f"sheet{n:02d}.jpg: " + " ".join(str(s) for s in chunk))
 
 
@@ -129,21 +137,22 @@ def clips(a):
         sys.exit("--chunk must be >= 10")
     out = pathlib.Path(a.outdir) / "clips"
     out.mkdir(parents=True, exist_ok=True)
-    total = math.ceil(duration(a.video))
+    length = duration(a.video)
+    total = math.ceil(length)
     idx = 0
     for start in range(0, total, a.chunk):
         idx += 1
         end = min(start + a.chunk, total)
         dest = out / f"clip{idx:02d}_{start:04d}_{end:04d}.mp4"
         vf = f"scale=-2:'min({a.height},ih)'"
-        run(["ffmpeg", "-y", "-v", "error",
-             "-ss", str(start), "-protocol_whitelist", "file", "-i", str(a.video),
-             "-t", str(end - start), "-abort_on", "empty_output",
-             "-vf", vf, "-r", str(a.fps),
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
-             "-c:a", "aac", "-b:a", "64k",
-             "-movflags", "+faststart", str(dest)])
-        print(f"{dest}: {start}..{end}s")
+        render(["ffmpeg", "-y", "-v", "error",
+                "-ss", str(start), "-protocol_whitelist", "file", "-i", str(a.video),
+                "-t", str(end - start), "-abort_on", "empty_output",
+                "-vf", vf, "-r", str(a.fps),
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                "-c:a", "aac", "-b:a", "64k",
+                "-movflags", "+faststart"], dest)
+        print(f"{dest}: {start}..{min(end, length)}s")
 
 
 def main():
