@@ -73,6 +73,20 @@ class TranscriptTest(ScriptTest):
         self.fails("--block", transcript, self.src, self.dst, "--block", 0)
         self.assertFalse(self.dst.exists())
 
+    def test_lone_surrogate_keeps_surrounding_text(self):
+        self.dst.write_text("original")
+        events = [{"tStartMs": 0, "segs": [{"utf8": "café \ud800 end"}]}]
+        self.src.write_text(json.dumps({"events": events}))
+        self.cli(transcript, self.src, self.dst)
+        self.assertEqual(self.dst.read_text(encoding="utf-8"), "[00:00] café ? end\n")
+
+    def test_deeply_nested_json_preserves_existing_transcript(self):
+        self.dst.write_text("original")
+        self.src.write_text("[]")
+        with patch.object(json, "load", side_effect=RecursionError):
+            self.fails("cannot read captions", transcript, self.src, self.dst)
+        self.assertEqual(self.dst.read_text(), "original")
+
     def test_no_usable_captions_preserves_existing_transcript(self):
         events = [None, {}, {"segs": [{"utf8": "missing time"}]},
                   {"tStartMs": 0, "segs": None},
