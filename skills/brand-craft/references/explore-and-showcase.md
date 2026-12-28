@@ -8,9 +8,21 @@ to see directions in real contexts (Showcase). For a targeted fix, such as
 
 ### 1. Discover before drawing
 
-Read the project before you propose shapes:
+Check for `STRATEGY.md` in the repository root before proposing shapes:
 
-- strategy, audience and the words the product uses about itself;
+- If `STRATEGY.md` exists, read it first and ground every direction in its
+  posture, trade-offs, anti-vision, operational profiles, and critical
+  journeys.
+- If `STRATEGY.md` is missing, ask the user whether they want to run
+  `product-vision` first (Golden Circle interview -> `STRATEGY.md`) or proceed
+  directly from the repo and conversation context. Only offer this in an
+  interactive session; never silently generate `STRATEGY.md` without the user's
+  go-ahead.
+
+Then read the rest of the project before proposing shapes:
+
+- strategy (`STRATEGY.md`, README, docs), audience and the words the product
+  uses about itself;
 - UI rhythm: density, type, radius, color tokens;
 - assets in use on real surfaces: header, favicon, app icon, social card;
 - user feedback in this conversation.
