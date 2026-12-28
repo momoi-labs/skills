@@ -99,6 +99,12 @@ class FramesTest(ScriptTest):
         self.run_tool = mock.start()
         self.addCleanup(mock.stop)
         self.run_tool.return_value = subprocess.CompletedProcess([], 0, "32.5", "")
+        self.run_tool.side_effect = self.render
+
+    def render(self, cmd, **kwargs):
+        if cmd[0] == "ffmpeg":
+            Path(cmd[-1]).write_bytes(b"media")
+        return self.run_tool.return_value
 
     def test_local_regular_file_required(self):
         with contextlib.chdir(self.root):
@@ -143,6 +149,19 @@ class FramesTest(ScriptTest):
         self.run_tool.return_value = subprocess.CompletedProcess([], 1, "", "bad input")
         self.fails("ffprobe failed: bad input", frames, "clips", self.video, self.root)
         self.assertEqual(self.run_tool.call_count, 3)
+
+    def test_timeout_and_silent_output_failure(self):
+        self.run_tool.side_effect = subprocess.TimeoutExpired("ffprobe", 600)
+        self.fails("timed out", frames, "candidates", self.video, self.root)
+        self.run_tool.side_effect = None
+        self.fails("no output", frames, "final", self.video, self.root, 0)
+        (self.root / "img/0000.jpg").touch()
+        self.fails("no output", frames, "final", self.video, self.root, 0)
+
+    def test_symlinked_frame_destination(self):
+        (self.root / "img").symlink_to(self.root, target_is_directory=True)
+        self.fails("symlinked output", frames, "final", self.video, self.root, 0)
+        self.assertFalse((self.root / "0000.jpg").exists())
 
     def test_unsupported_probe_flag_keeps_stdin_closed(self):
         self.run_tool.side_effect = [
@@ -229,6 +248,17 @@ class EmbedTest(ScriptTest):
         with self.assertRaisesRegex(SystemExit, "symlink"):
             embed.main(self.root)
         self.assertFalse(self.output.exists())
+
+    def test_symlinked_source_and_output(self):
+        target = self.root / "untouched"
+        target.write_text("private")
+        for path in (self.source, self.output):
+            path.symlink_to(target)
+            with self.assertRaisesRegex(SystemExit, "symlinks"):
+                embed.main(self.root)
+            path.unlink()
+            self.assertEqual(target.read_text(), "private")
+            self.source.write_text("guide")
 
     def test_unresolved_placeholders(self):
         for marker in ("{{IMG:0140}", "{{IMG:../secret}}", "{{other}}", "{{"):
