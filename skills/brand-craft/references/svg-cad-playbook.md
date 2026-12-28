@@ -15,7 +15,7 @@ Auto-tracers (`potrace`, `vtracer`) emit noisy micro-segments, negative-Y matrix
 3. **Hybrid Marks: Parametric CAD Architecture + Calligraphic/Artisanal Gesture (*shodō*, *ensō*, dry-brush *kasure*, linocut stamps inside CAD frames):**
    - **Explore visual repertoire first:** Before coding cold procedural curves for a new metaphor, explore flat-vector concept boards to lock silhouette and avoid pareidolia (cells, tadpoles, fish).
    - **Isolate high-resolution strokes (`1536–2048 px`):** Render or isolate the calligraphic brushwork in crisp black-on-white at `1536–2048 px` so split brush tips and dry-brush *kasure* voids resolve cleanly.
-   - **Controlled `potrace` curve optimization (`-O 0.75..0.85`):** Trace with `potrace -s -O 0.75..0.85` (retaining organic bristle tapers and *kasure* hollows via `fill-rule="evenodd"` without over-smoothing into rubbery tubes or dumping jagged pixel stairs).
+   - **Controlled `potrace` curve optimization (0.75–0.85):** Trace with `potrace -s -O 0.80` (retaining organic bristle tapers and *kasure* hollows via `fill-rule="evenodd"` without over-smoothing into rubbery tubes or dumping jagged pixel stairs).
    - **Canonical `[-50, +50]` normalization + CAD framing:** Strip `potrace`'s negative-Y flip, center and scale the stroke's bounding box to canonical `[-50, +50]` coordinates (`100`-unit nominal span), and bake or mount it at exact `(cx, cy, diameter, angle_deg)` inside an analytical CAD container (e.g. parametric slate, rim, and chalk tray). Audit with `audit_brand.py --allow-organic-paths` so intentional *kasure* micro-segments report as `[INFO]`.
 
 ## 2. Constant Normal Offsets for Inner Rims & Insets

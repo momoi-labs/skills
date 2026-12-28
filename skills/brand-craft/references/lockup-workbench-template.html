@@ -418,9 +418,9 @@
   </div>
 </div>
 
+<script type="application/json" id="brand-payload">__PAYLOAD__</script>
 <script>
 /*
-  Inject JSON via `.replace("__PAYLOAD__", json.dumps(payload))`.
   Supported PAYLOAD keys:
     eyebrow, title, subtitle, word, accent, googleFontsHref,
     secondaryText, secondarySub, secondaryFont, secondaryLabel, secondaryModes: [{id, label}],
@@ -434,7 +434,9 @@
     window.BRAND_CRAFT_LOCKUP_MARK(theme, sizePx, symbolH, state, PAYLOAD)
     window.BRAND_CRAFT_LANDMARKS(symbolH, PAYLOAD)
 */
-const PAYLOAD = __PAYLOAD__;
+const payloadJson = document.getElementById("brand-payload").textContent;
+if (payloadJson.includes("<")) throw new Error("Escape < as \\u003c before inserting the JSON payload");
+const PAYLOAD = JSON.parse(payloadJson);
 
 (function initLockupWorkbench() {
   const HERO_STAGE_H = 104;
@@ -457,7 +459,7 @@ const PAYLOAD = __PAYLOAD__;
     document.head.appendChild(gf);
   }
   if (PAYLOAD.eyebrow) document.getElementById("brand-eyebrow").textContent = PAYLOAD.eyebrow;
-  if (PAYLOAD.subtitle) document.getElementById("brand-sub").innerHTML = PAYLOAD.subtitle;
+  if (PAYLOAD.subtitle) document.getElementById("brand-sub").textContent = PAYLOAD.subtitle;
   if (PAYLOAD.fontsEyebrow) document.getElementById("fonts-eyebrow").textContent = PAYLOAD.fontsEyebrow;
 
   const surfLight = Object.assign(

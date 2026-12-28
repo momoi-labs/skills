@@ -83,7 +83,7 @@ The output folder holds one offline `index.html` with every asset embedded,
 plus `downloads/` for the approved entry. Open it from disk; it needs no
 server and no network. Keep the study and the output outside Git.
 
-The five views can be built together or alone with `--views`:
+The six views can be built together or alone with `--views`:
 
 - `overview`: the current identity, when there is one, and every proposal with
   equal weight. Select an entry to see its detail.
@@ -92,9 +92,9 @@ The five views can be built together or alone with `--views`:
   outlined artwork never changes.
 - `product`: each product screen, whole and at actual size (1:1).
 - `sizes`: 128 to 16 px on light and dark, with a dashed box to check padding.
+- `kit`: all views for the selected entry plus downloads.
 
-`kit` opens the media kit of the selected entry: all views for that entry plus
-downloads. Only the entry with `"approved": true` gets a download archive.
+Only the entry with `"approved": true` gets a download archive.
 Other entries say "Preview only". Each build removes the archives that an
 earlier build wrote, so a withdrawn approval leaves no old download. Other
 files in `downloads/` stay. The archive keeps only file names, in `logo/`,
@@ -143,10 +143,11 @@ favicon boxes in the running app.
 ### Example
 
 ```bash
-cp -r <skill-dir>/examples/showcase /tmp/showcase-example
-python3 -I /tmp/showcase-example/make_assets.py
-python3 -I <skill-dir>/scripts/build_showcase.py /tmp/showcase-example/showcase.json \
-  --out /tmp/showcase-example/gallery --broad
+example=$(mktemp -d) || exit 1
+cp -R "<skill-dir>/examples/showcase/." "$example/" || exit 1
+python3 -I "$example/make_assets.py" &&
+  python3 -I "<skill-dir>/scripts/build_showcase.py" "$example/showcase.json" \
+    --out "$example/gallery" --broad
 ```
 
 `make_assets.py` draws synthetic scenes and product screens (CC0). The example
@@ -170,10 +171,12 @@ The gallery composites the exact vector, never a redrawn copy:
 5. Every entry uses the same scenes, quads and plane, so the scale is equal.
 
 To export one composite as PNG at the photo's native size, open the solo view
-in headless Chromium:
+in headless Chromium. The example assumes a 960 by 640 px photo. Set
+`--window-size` to the actual width and height of your source photo and use
+a device scale factor of 1 for native pixels.
 
 ```bash
-chromium --headless --screenshot=wall-A.png --window-size=960,640 \
+chromium --headless --force-device-scale-factor=1 --screenshot=wall-A.png --window-size=960,640 \
   "file:///path/to/gallery/index.html#solo=wall&id=A"
 ```
 
