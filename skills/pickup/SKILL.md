@@ -49,8 +49,10 @@ mismatch. Pass values as separate quoted arguments, using full refs and
 
 Establish what is true before planning:
 
-- Run `git fetch`, then report incoming and outgoing commits for the current
-  branch. Pull or rebase only after the user approves.
+- Fetch only the verified upstream remote. If offline, detached or missing
+  an upstream, report unknown divergence and use local evidence only. Never
+  infer that a remote branch is missing after a failed fetch. Otherwise
+  report incoming and outgoing commits. Pull or rebase only after approval.
 - Run `git status` and `git log` covering the period since the handoff date.
 - Check every artifact the handoff references: file paths, issues, pull
   requests, branches. Mark each one present or missing.
