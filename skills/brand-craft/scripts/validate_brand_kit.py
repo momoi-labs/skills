@@ -44,6 +44,10 @@ PROFILES = {
 }
 MASKABLE_SAFE_RADIUS = 0.4
 MASKABLE_SIZES = (192, 512)
+BANNER_WIDTH = 1600
+BANNER_MIN_HEIGHT = 600
+BANNER_MAX_HEIGHT = 660
+OG_SIZE = (1200, 630)
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
 ALLOWED_MONO_HEX = {"#fff", "#ffffff", "#000", "#000000"}
@@ -156,14 +160,66 @@ def parse_hex_color(value: str) -> tuple[int, int, int]:
     return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
 
 
-def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
+def parse_png_ihdr(chunk: bytes) -> tuple[int, int, int, int, int, int, int]:
+    if len(chunk) != 13:
+        raise ValueError("malformed IHDR chunk")
+    header = struct.unpack(">IIBBBBB", chunk)
+    w, h, depth, color_type, compression, filter_method, interlace = header
+    if not (0 < w < 2**31 and 0 < h < 2**31):
+        raise ValueError(f"invalid IHDR size {w}x{h}")
+    if depth not in PNG_DEPTHS.get(color_type, ()):
+        raise ValueError(f"invalid IHDR bit depth {depth} for color type {color_type}")
+    if compression != 0 or filter_method != 0 or interlace not in (0, 1):
+        raise ValueError(
+            f"invalid IHDR methods (compression {compression}, filter {filter_method}, interlace {interlace})"
+        )
+    return header
+
+
+PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+ADAM7_PASSES = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+
+
+def _png_pass_geometry(width: int, height: int, depth: int, color_type: int, interlace: int) -> list[tuple[int, int]]:
+    channels = PNG_CHANNELS[color_type]
+    if interlace == 0:
+        return [(height, (width * channels * depth + 7) // 8)]
+    passes: list[tuple[int, int]] = []
+    for x0, y0, dx, dy in ADAM7_PASSES:
+        pw = (width - x0 + dx - 1) // dx if width > x0 else 0
+        ph = (height - y0 + dy - 1) // dy if height > y0 else 0
+        if pw > 0 and ph > 0:
+            passes.append((ph, (pw * channels * depth + 7) // 8))
+    return passes
+
+
+def _validate_png_scanlines(raw: bytes, width: int, height: int, depth: int, color_type: int, interlace: int) -> None:
+    passes = _png_pass_geometry(width, height, depth, color_type, interlace)
+    expected = sum(ph * (stride + 1) for ph, stride in passes)
+    if len(raw) < expected:
+        raise ValueError("truncated image data")
+    offset = 0
+    for ph, stride in passes:
+        step = stride + 1
+        for _ in range(ph):
+            filt = raw[offset]
+            if filt > 4:
+                raise ValueError(f"invalid PNG filter type {filt}")
+            offset += step
+
+
+def _read_png_chunks(png_path: Path) -> tuple[tuple[int, int, int, int, int, int, int], bytes | None, bytes, bool]:
     data = png_path.read_bytes()
     if data[:8] != PNG_SIGNATURE:
         raise ValueError("not a PNG file")
     pos = 8
     header = None
     trns = None
+    plte_len: int | None = None
     idat = bytearray()
+    saw_idat = False
+    in_idat = False
+    idat_done = False
     ended = False
     while pos < len(data):
         if pos + 12 > len(data):
@@ -179,30 +235,64 @@ def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
         pos += 12 + length
         if header is None and ctype != b"IHDR":
             raise ValueError("IHDR must be the first PNG chunk")
+        if ctype != b"IDAT" and in_idat:
+            idat_done = True
+            in_idat = False
         if ctype == b"IHDR":
-            if header is not None or length != 13:
+            if header is not None:
                 raise ValueError("malformed IHDR chunk")
-            header = struct.unpack(">IIBBBBB", chunk)
-            w, h, depth, color_type, compression, filter_method, interlace = header
-            if not (0 < w < 2**31 and 0 < h < 2**31):
-                raise ValueError(f"invalid IHDR size {w}x{h}")
-            if depth not in PNG_DEPTHS.get(color_type, ()):
-                raise ValueError(f"invalid IHDR bit depth {depth} for color type {color_type}")
-            if compression != 0 or filter_method != 0 or interlace not in (0, 1):
-                raise ValueError(
-                    f"invalid IHDR methods (compression {compression}, filter {filter_method}, interlace {interlace})"
-                )
+            header = parse_png_ihdr(chunk)
+        elif ctype == b"PLTE":
+            if saw_idat:
+                raise ValueError("PLTE chunk must precede IDAT")
+            if plte_len is not None:
+                raise ValueError("duplicate PLTE chunk")
+            if length == 0 or length % 3 != 0 or length > 768:
+                raise ValueError("malformed PLTE chunk")
+            plte_len = length
         elif ctype == b"tRNS":
             trns = chunk
         elif ctype == b"IDAT":
+            if idat_done:
+                raise ValueError("non-consecutive IDAT chunk")
+            saw_idat = True
+            in_idat = True
             idat += chunk
         elif ctype == b"IEND":
+            if length != 0:
+                raise ValueError("malformed IEND chunk")
             ended = True
             break
     if header is None:
         raise ValueError("missing IHDR chunk")
     if not ended:
         raise ValueError("truncated PNG: missing IEND chunk")
+    _, _, depth, color_type, _, _, _ = header
+    if color_type == 3:
+        if plte_len is None:
+            raise ValueError("missing PLTE chunk for indexed PNG")
+        if plte_len > 3 * (1 << depth):
+            raise ValueError("malformed PLTE chunk: exceeds bit depth entry limit")
+    elif color_type in (0, 4) and plte_len is not None:
+        raise ValueError(f"forbidden PLTE chunk for color type {color_type}")
+    return header, trns, bytes(idat), saw_idat
+
+
+def read_png_dimensions(png_path: Path) -> tuple[int, int]:
+    header, _, idat, saw_idat = _read_png_chunks(png_path)
+    width, height, depth, color_type, _, _, interlace = header
+    if not saw_idat:
+        raise ValueError("missing IDAT chunk")
+    try:
+        raw = zlib.decompress(idat)
+    except zlib.error as exc:
+        raise ValueError(f"corrupt image data: {exc}") from exc
+    _validate_png_scanlines(raw, width, height, depth, color_type, interlace)
+    return width, height
+
+
+def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
+    header, trns, idat, _ = _read_png_chunks(png_path)
     width, height, depth, color_type, _, _, interlace = header
     channels = {2: 3, 6: 4}.get(color_type)
     if depth != 8 or channels is None or interlace != 0:
@@ -217,7 +307,7 @@ def read_png_rgba(png_path: Path) -> tuple[int, int, list[bytes]]:
         samples = struct.unpack(">HHH", trns)
         key = bytes(samples) if max(samples) <= 255 else None
     try:
-        raw = zlib.decompress(bytes(idat))
+        raw = zlib.decompress(idat)
     except zlib.error as exc:
         raise ValueError(f"corrupt image data: {exc}") from exc
     stride = width * channels
@@ -291,11 +381,73 @@ def check_maskable_png(png_path: Path, background: tuple[int, int, int], toleran
     return errors
 
 
+def check_banners_and_og(png_dir: Path, strict_png: bool) -> tuple[list[str], list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    notes: list[str] = []
+
+    banner_light = png_dir / "banner-light.png"
+    banner_dark = png_dir / "banner-dark.png"
+    has_light = banner_light.is_file()
+    has_dark = banner_dark.is_file()
+    if has_light != has_dark:
+        present = banner_light.name if has_light else banner_dark.name
+        missing = banner_dark.name if has_light else banner_light.name
+        errors.append(f"Incomplete README hero banner pair: found png/{present} without png/{missing}")
+    elif has_light and has_dark:
+        dims: dict[str, tuple[int, int]] = {}
+        for p in (banner_light, banner_dark):
+            try:
+                dims[p.name] = read_png_dimensions(p)
+            except ValueError as exc:
+                errors.append(f"png/{p.name}: {exc}")
+        if len(dims) == 2:
+            lw, lh = dims[banner_light.name]
+            dw, dh = dims[banner_dark.name]
+            if (lw, lh) != (dw, dh):
+                errors.append(
+                    f"README hero banner dimension mismatch: png/banner-light.png is {lw}x{lh} "
+                    f"but png/banner-dark.png is {dw}x{dh} (must match to prevent light/dark layout shift)"
+                )
+            else:
+                notes.append(f"Checked README hero banners ({lw}x{lh})")
+                if lw != BANNER_WIDTH or not (BANNER_MIN_HEIGHT <= lh <= BANNER_MAX_HEIGHT):
+                    msg = (
+                        f"README hero banner size {lw}x{lh} outside standard panoramic range "
+                        f"{BANNER_WIDTH}x{BANNER_MIN_HEIGHT}..{BANNER_WIDTH}x{BANNER_MAX_HEIGHT}"
+                    )
+                    if strict_png:
+                        errors.append(msg)
+                    else:
+                        warnings.append(msg)
+
+    og_path = png_dir / "og.png"
+    if og_path.is_file():
+        try:
+            ow, oh = read_png_dimensions(og_path)
+        except ValueError as exc:
+            errors.append(f"png/og.png: {exc}")
+        else:
+            notes.append(f"Checked social card png/og.png ({ow}x{oh})")
+            if (ow, oh) != OG_SIZE:
+                msg = f"Social card png/og.png is {ow}x{oh} (expected {OG_SIZE[0]}x{OG_SIZE[1]})"
+                if strict_png:
+                    errors.append(msg)
+                else:
+                    warnings.append(msg)
+
+    return errors, warnings, notes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate a Momoi Labs docs/brand kit.")
     parser.add_argument("brand_dir", help="Path to docs/brand directory")
     parser.add_argument("--react-component", default="", help="Optional path to React <BrandMark /> .tsx component")
-    parser.add_argument("--strict-png", action="store_true", help="Require matching png/*.png files for every SVG")
+    parser.add_argument(
+        "--strict-png",
+        action="store_true",
+        help="Require matching png/*.png files for every SVG and enforce standard banner/OG sizes when present",
+    )
     parser.add_argument(
         "--profile",
         choices=sorted(PROFILES),
@@ -355,6 +507,7 @@ def main() -> None:
         must_be_square = s.stem == "favicon" or s.stem.startswith("mark")
         errors.extend(check_svg_tree(s, is_mono=is_mono, must_be_square=must_be_square, allow_origin=args.allow_viewbox_origin))
 
+    png_notes: list[str] = []
     png_dir = bdir / "png"
     if png_dir.is_dir():
         for s in svgs:
@@ -365,6 +518,9 @@ def main() -> None:
                     errors.append(msg)
                 else:
                     warnings.append(msg)
+        bo_errors, bo_warnings, png_notes = check_banners_and_og(png_dir, args.strict_png)
+        errors.extend(bo_errors)
+        warnings.extend(bo_warnings)
     elif args.strict_png:
         errors.append("Missing required png/ directory (--strict-png)")
 
@@ -376,6 +532,8 @@ def main() -> None:
 
     suffix = "" if args.profile == "separate-symbol" else f" (profile: {args.profile})"
     print(f"Checked {len(svgs)} SVGs in {bdir}{suffix}")
+    for note in png_notes:
+        print(note)
     if args.maskable:
         print(f"Checked {len(args.maskable)} maskable PNGs against {args.maskable_background}")
     for w in warnings:
