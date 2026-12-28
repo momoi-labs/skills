@@ -113,9 +113,11 @@ findings to the user. Never advance the gate or publish on a timeout.
   and round, keep commits local and stop. Require explicit user confirmation
   before pushing or opening a pull request on quota exhaustion. Report the
   incomplete review even if publication is authorized.
-- **Repeated finding:** Codex raises a finding again after you answered it with
-  a reason in an earlier round. Record it as a divergence, with both positions,
-  and escalate it to the user. Do not count divergence as approval.
+- **Repeated finding.** If Codex repeats a finding after you explained your
+  disagreement, record both positions in the review log and final report.
+  Stop and escalate an unresolved blocker or major finding to the user.
+  For a minor disagreement, continue until valid approval or the five-round
+  cap. The disagreement itself never counts as approval.
 
 ## 6. Review log
 
