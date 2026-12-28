@@ -222,5 +222,200 @@ class Maskable(unittest.TestCase):
         self.assertIn("--maskable requires --maskable-background", result.stderr)
 
 
+def solid_png(path, width, height):
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    raw = (b"\x00" + b"\x00" * (width * 3)) * height
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw, level=1))
+        + chunk(b"IEND", b"")
+    )
+    return path
+
+
+class BannersAndOg(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.png_dir = self.dir / "png"
+        self.png_dir.mkdir()
+        svgs = ("mark.svg", "mark-dark.svg", "favicon.svg", "lockup.svg", "lockup-dark.svg")
+        monos = ("mark-mono.svg", "lockup-mono.svg")
+        for name in svgs:
+            (self.dir / name).write_text(MARK.format(vb="0 0 10 10"))
+            solid_png(self.png_dir / f"{Path(name).stem}.png", 16, 16)
+        for name in monos:
+            (self.dir / name).write_text(MONO.format(vb="0 0 10 10"))
+            solid_png(self.png_dir / f"{Path(name).stem}.png", 16, 16)
+        for name in ("usage.html", "README.md"):
+            (self.dir / name).write_text("ok")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_backward_compatible_without_banners_or_og(self):
+        result = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("banner", result.stdout)
+        self.assertNotIn("og.png", result.stdout)
+
+    def test_valid_banner_pair_and_og_pass(self):
+        solid_png(self.png_dir / "banner-light.png", 1600, 640)
+        solid_png(self.png_dir / "banner-dark.png", 1600, 640)
+        solid_png(self.png_dir / "og.png", 1200, 630)
+        result = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checked README hero banners (1600x640)", result.stdout)
+        self.assertIn("Checked social card png/og.png (1200x630)", result.stdout)
+
+    def test_unpaired_banner_fails(self):
+        solid_png(self.png_dir / "banner-light.png", 1600, 600)
+        result = run(self.dir, "--profile", "integrated-initial")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Incomplete README hero banner pair", result.stdout)
+        self.assertIn("without png/banner-dark.png", result.stdout)
+
+    def test_mismatched_banner_dimensions_fail(self):
+        solid_png(self.png_dir / "banner-light.png", 1600, 600)
+        solid_png(self.png_dir / "banner-dark.png", 1600, 660)
+        result = run(self.dir, "--profile", "integrated-initial")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("README hero banner dimension mismatch", result.stdout)
+
+    def test_out_of_range_banner_warns_then_fails_strict(self):
+        solid_png(self.png_dir / "banner-light.png", 1200, 400)
+        solid_png(self.png_dir / "banner-dark.png", 1200, 400)
+        default_res = run(self.dir, "--profile", "integrated-initial")
+        self.assertEqual(default_res.returncode, 0, default_res.stdout)
+        self.assertIn("WARN: README hero banner size 1200x400", default_res.stdout)
+        strict_res = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(strict_res.returncode, 1)
+        self.assertIn("FAIL: README hero banner size 1200x400", strict_res.stdout)
+
+    def test_wrong_og_dimensions_warn_then_fail_strict(self):
+        solid_png(self.png_dir / "og.png", 1200, 600)
+        default_res = run(self.dir, "--profile", "integrated-initial")
+        self.assertEqual(default_res.returncode, 0, default_res.stdout)
+        self.assertIn("WARN: Social card png/og.png is 1200x600 (expected 1200x630)", default_res.stdout)
+        strict_res = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(strict_res.returncode, 1)
+        self.assertIn("FAIL: Social card png/og.png is 1200x600 (expected 1200x630)", strict_res.stdout)
+
+    def test_invalid_banner_or_og_png_fails(self):
+        (self.png_dir / "banner-light.png").write_text("not a png")
+        solid_png(self.png_dir / "banner-dark.png", 1600, 600)
+        (self.png_dir / "og.png").write_bytes(b"\x89PNG\r\n\x1a\nshort")
+        result = run(self.dir, "--profile", "integrated-initial")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL: png/banner-light.png: not a PNG file", result.stdout)
+        self.assertIn("FAIL: png/og.png: truncated PNG chunk", result.stdout)
+
+    def test_ihdr_only_and_corrupt_idat_or_missing_iend_fail(self):
+        header_og = struct.pack(">IIBBBBB", 1200, 630, 8, 2, 0, 0, 0)
+        header_banner = struct.pack(">IIBBBBB", 1600, 640, 8, 2, 0, 0, 0)
+
+        # IHDR-only banner (no IDAT, no IEND) and missing-IDAT OG (IHDR + IEND only)
+        (self.png_dir / "banner-light.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header_banner))
+        solid_png(self.png_dir / "banner-dark.png", 1600, 640)
+        (self.png_dir / "og.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header_og) + chunk(b"IEND", b""))
+        res1 = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(res1.returncode, 1)
+        self.assertIn("FAIL: png/banner-light.png: truncated PNG: missing IEND chunk", res1.stdout)
+        self.assertIn("FAIL: png/og.png: missing IDAT chunk", res1.stdout)
+
+        # Corrupt IDAT CRC in banner-light, corrupt zlib payload in banner-dark, truncated image data in og.png
+        good_banner = solid_png(self.png_dir / "banner-light.png", 1600, 640).read_bytes()
+        corrupt_crc = bytearray(good_banner)
+        corrupt_crc[42] ^= 0xFF
+        (self.png_dir / "banner-light.png").write_bytes(bytes(corrupt_crc))
+        (self.png_dir / "banner-dark.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header_banner) + chunk(b"IDAT", b"not-zlib") + chunk(b"IEND", b"")
+        )
+        (self.png_dir / "og.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", header_og)
+            + chunk(b"IDAT", zlib.compress(b"\x00" * 16))
+            + chunk(b"IEND", b"")
+        )
+        res2 = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(res2.returncode, 1)
+        self.assertIn("FAIL: png/banner-light.png: bad CRC in PNG chunk b'IDAT'", res2.stdout)
+        self.assertIn("FAIL: png/banner-dark.png: corrupt image data:", res2.stdout)
+        self.assertIn("FAIL: png/og.png: truncated image data", res2.stdout)
+
+    def test_invalid_scanline_filter_fails_for_non_interlaced_and_adam7(self):
+        # Non-interlaced OG PNG with invalid filter byte 5
+        header_og = struct.pack(">IIBBBBB", 1200, 630, 8, 2, 0, 0, 0)
+        bad_rows = (b"\x05" + b"\x00" * (1200 * 3)) * 630
+        (self.png_dir / "og.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", header_og)
+            + chunk(b"IDAT", zlib.compress(bad_rows, level=1))
+            + chunk(b"IEND", b"")
+        )
+
+        # Adam7-interlaced banner pair: valid dark, invalid filter byte 5 in pass 2 of light
+        header_banner_adam7 = struct.pack(">IIBBBBB", 1600, 640, 8, 2, 0, 0, 1)
+        adam7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+        good_adam7 = bytearray()
+        bad_adam7 = bytearray()
+        for idx, (x0, y0, dx, dy) in enumerate(adam7):
+            pw = (1600 - x0 + dx - 1) // dx
+            ph = (640 - y0 + dy - 1) // dy
+            good_pass = (b"\x00" + b"\x00" * (pw * 3)) * ph
+            good_adam7 += good_pass
+            if idx == 1:
+                bad_adam7 += (b"\x05" + b"\x00" * (pw * 3)) + (b"\x00" + b"\x00" * (pw * 3)) * (ph - 1)
+            else:
+                bad_adam7 += good_pass
+
+        (self.png_dir / "banner-light.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", header_banner_adam7)
+            + chunk(b"IDAT", zlib.compress(bytes(bad_adam7), level=1))
+            + chunk(b"IEND", b"")
+        )
+        (self.png_dir / "banner-dark.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", header_banner_adam7)
+            + chunk(b"IDAT", zlib.compress(bytes(good_adam7), level=1))
+            + chunk(b"IEND", b"")
+        )
+
+        res = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("FAIL: png/og.png: invalid PNG filter type 5", res.stdout)
+        self.assertIn("FAIL: png/banner-light.png: invalid PNG filter type 5", res.stdout)
+        self.assertNotIn("FAIL: png/banner-dark.png", res.stdout)
+
+    def test_indexed_png_requires_valid_plte_before_idat(self):
+        header_idx = struct.pack(">IIBBBBB", 1200, 630, 8, 3, 0, 0, 0)
+        idx_rows = (b"\x00" + b"\x00" * 1200) * 630
+        idat = chunk(b"IDAT", zlib.compress(idx_rows, level=1))
+        plte = chunk(b"PLTE", b"\x11\x16\x20\xff\xff\xff")
+
+        # Missing PLTE fails
+        (self.png_dir / "og.png").write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header_idx) + idat + chunk(b"IEND", b""))
+        res_missing = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(res_missing.returncode, 1)
+        self.assertIn("FAIL: png/og.png: missing PLTE chunk for indexed PNG", res_missing.stdout)
+
+        # PLTE after IDAT fails
+        (self.png_dir / "og.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header_idx) + idat + plte + chunk(b"IEND", b"")
+        )
+        res_order = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(res_order.returncode, 1)
+        self.assertIn("FAIL: png/og.png: PLTE chunk must precede IDAT", res_order.stdout)
+
+        # Valid PLTE before IDAT passes
+        (self.png_dir / "og.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header_idx) + plte + idat + chunk(b"IEND", b"")
+        )
+        res_ok = run(self.dir, "--profile", "integrated-initial", "--strict-png")
+        self.assertEqual(res_ok.returncode, 0, res_ok.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

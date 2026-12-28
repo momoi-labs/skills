@@ -7,8 +7,8 @@ description: >-
   + React `BrandMark`) aligned with Momoi Labs and Kiso design tokens. Use when
   the user asks (in English or Portuguese) to propose new logos, compare logo
   options, build a media kit, review, fix, polish, scale-check,
-  dark-mode-tune, pick typography for, or export a logo, favicon, wordmark, or
-  brand identity.
+  dark-mode-tune, pick typography for, or export a logo, favicon, wordmark,
+  README banner, social card, or brand identity.
 argument-hint: "Path to repo, brand asset, or board, plus the goal (explore, showcase, audit, refine, or ship)"
 ---
 
@@ -50,10 +50,12 @@ to Audit, Refine or Ship. A request for new identity options starts at Explore.
   separation, or Kiso contrast: mount **Current vs. Feedback-Adjusted** variants
   side-by-side at 1:1 scale.
 - **Ship** — export and validate the complete `docs/brand/` kit (`mark*.svg`,
-  `wordmark.svg`, `lockup*.svg`, `lockup-stacked*.svg`, `favicon.svg`, `png/`,
-  `usage.html`, `README.md`), update app favicons/meta tags, and wire
-  collision-safe React `<BrandMark />`, `<BrandLockup />`, and
-  `<BrandWordmark />` components with outlined `<path>` curves.
+  `wordmark.svg`, `lockup*.svg`, `lockup-stacked*.svg`, `favicon.svg`, `png/`
+  including `og.png` and optional panoramic `banner-light.png` /
+  `banner-dark.png`, `usage.html`, `README.md`), mount the README hero block,
+  update app favicons/meta tags, and wire collision-safe React `<BrandMark />`,
+  `<BrandLockup />`, and `<BrandWordmark />` components with outlined `<path>`
+  curves.
 
 ## 1. Run deterministic forensics first
 
@@ -194,13 +196,46 @@ When refining proportions, variants, or lockup typography with the user:
    using CSS `var(--token, fallback)` and `<html lang="...">` matched to the
    conversation language. Preview and visually inspect the rendered PNG before
    sharing.
+5. **Real-world brand application mockups (optional visual check)** — when the
+   user asks to see brand applications ("usage" / "brand in the wild") during
+   Refine or Ship, in addition to `docs/brand/usage.html`, generate cohesive
+   photorealistic application mockups (stationery/notebook/pin, developer
+   desk/sticker/mug, apparel/tote, physical signage) referencing the baked
+   `docs/brand/png/*.png` masters and present them in a clean HTML board.
 
 ## 5. Ship & validate `docs/brand/`
 
 When exporting production assets, follow the Momoi Labs contract in
 [references/kiso-brand-contract.md](references/kiso-brand-contract.md) (including
 `fontTools` ink-centered `<path>` outlines for `wordmark.svg`, `lockup*.svg`,
-`<BrandLockup />`, and `<BrandWordmark />`) and validate with:
+`<BrandLockup />`, and `<BrandWordmark />`):
+
+- **README Hero Banners (`docs/brand/png/banner-light.png` & `banner-dark.png`):**
+  panoramic wide illustration (`1600×600` to `1600×660`) in Momoi Labs'
+  editorial Japanese woodblock-ink / painterly aesthetic. Generate the daylight
+  scene first (referencing `png/mark.png` if the mark appears diegetically,
+  with **zero baked text/words/kanji**), edit that exact image into a
+  pixel-aligned night/dark-mode counterpart (deep near-black sky at top melting
+  into GitHub Dark Mode, warm glowing accents), apply the **exact same
+  panoramic crop** to both (zero light ↔ dark layout shift), and mount at the
+  top of `README.md` with `<picture>` (`prefers-color-scheme`) followed by the
+  centered horizontal lockup (`width="280"`), bold tagline, and one concrete
+  sentence.
+- **Editorial Split Social Card (`docs/brand/png/og.png`, `1200×630`):** right
+  side reuses `banner-dark` softly faded leftward into a surface-matched dark
+  ground (`#111620` or palette dark) inside a subtle rounded inner hairline
+  frame; left column aligns flush-left on one vertical axis (e.g. `x = 76`)
+  with (1) the **100% untouched** `lockup-dark.svg` geometry, (2) short
+  semibold tagline (`30–32 px`) + 1–2 line muted description (`19–20 px`), and
+  (3) the **official small Momoi Labs dark lockup**
+  (`momoi-labs/web/docs/brand/lockup-dark.svg`, `[ //_ ] MOMOI LABS`,
+  `~26–28 px` height) at bottom-left — **never** splice `[ //_ ] by Momoi Labs`
+  or custom `by Momoi Labs` text next to the icon or under the product
+  wordmark. Repos without an illustrated README banner use the centered
+  dark-card fallback with untouched product lockup, tagline, and the official
+  small Momoi Labs lockup separated below.
+
+Validate the kit with:
 
 ```bash
 python3 -I <skill-dir>/scripts/validate_brand_kit.py path/to/docs/brand \
@@ -211,8 +246,10 @@ python3 -I <skill-dir>/scripts/validate_brand_kit.py path/to/docs/brand \
 
 The default `separate-symbol` profile keeps the full file set. Use
 `--profile integrated-initial` when the initial is part of the name, and
-`--maskable` only for icons declared `purpose: maskable`. See the contract for
-both.
+`--maskable` only for icons declared `purpose: maskable`. When present in
+`png/`, `banner-{light,dark}.png` (pair completeness, identical dimensions,
+`1600×600..660` range) and `og.png` (`1200×630`) are validated automatically.
+See the contract for full specs.
 
 Done when `validate_brand_kit.py` exits `0`, `audit_brand.py` reports zero
 `[BLOCKER]`/`[MAJOR]` issues (with `--allow-organic-paths` when applicable),
