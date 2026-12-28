@@ -20,6 +20,7 @@
         "./skills/my-to-tickets",
         "./skills/pg-researcher",
         "./skills/pickup",
+        "./skills/product-vision",
         "./skills/setup-repo"
       ],
       "version": "0.1.0"

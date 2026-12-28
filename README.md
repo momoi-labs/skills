@@ -66,7 +66,7 @@ group you want:
 
 | Plugin          | Skills                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------ |
-| `workflow`      | `brand-craft`, `codex-review`, `create-image`, `my-commit`, `my-handoff`, `my-implement`, `my-to-tickets`, `pg-researcher`, `pickup`, `setup-repo` |
+| `workflow`      | `brand-craft`, `codex-review`, `create-image`, `my-commit`, `my-handoff`, `my-implement`, `my-to-tickets`, `pg-researcher`, `pickup`, `product-vision`, `setup-repo` |
 | `adhd-friendly` | `focus-buddy`, `video-study`                                                                           |
 
 With the skills CLI, list the group's skills:
@@ -156,6 +156,7 @@ These wrap Matt Pocock's original skills with personal conventions (path naming,
 | `my-commit`        | (none)       | Personal commit gate — inspect, stage explicitly, validate                                     |
 | `pickup`          | (none)       | Receiving side of `my-handoff` — reconciles a handoff against repo state, builds the session task list |
 | `pg-researcher`    | (none)       | PostgreSQL source code and mailing list researcher                                             |
+| `product-vision`   | (none)       | Golden Circle interview distilled into a falsifiable `STRATEGY.md` with trade-offs, anti-vision, operational profiles, and critical journeys |
 | `setup-repo`        | (none)       | One-shot bootstrap: conventional-commits validation, `my-commit` as default commit, rebase-and-merge, `PRINCIPLES.md` + ADR scaffolding |
 
 ## Repository layout
