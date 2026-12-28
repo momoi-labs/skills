@@ -1,0 +1,6 @@
+interface:
+  display_name: "Product Vision"
+  short_description: "Golden Circle interview distilled into a falsifiable STRATEGY.md"
+  default_prompt: "Use $product-vision to interview me with the Golden Circle and write STRATEGY.md."
+policy:
+  allow_implicit_invocation: true
