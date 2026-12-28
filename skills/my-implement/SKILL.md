@@ -45,6 +45,10 @@ conversation-backed work, the current repository is the target repository.
 If the prompt does not name a base branch, ask the user which base to use and
 recommend `main`. If it does, do not ask again.
 
+Validate the base with `git check-ref-format --branch` after rejecting option
+prefixes and revision expressions. Use only the verified owner/name and
+positive issue or PR numbers. Pass them as separate quoted arguments.
+
 Fetch `origin` before resolving the base:
 
 - For `main`, require the updated `origin/main`.
@@ -173,7 +177,7 @@ historical pull request exists, stop: the pre-publication compaction below is no
 longer allowed.
 
 ```bash
-gh pr list --repo <owner/name> --head <branch> --state all \
+gh pr list --repo "<owner/name>" --head "<branch>" --state all \
   --json number,state,url
 ```
 
@@ -238,6 +242,8 @@ fill the selected body template truthfully. For issue-backed work, include
 `Closes #<issue-number>`. For conversation-backed work, do not invent an issue
 reference.
 
+Confirm that the user authorized publication independently of local test
+acceptance. If authorization is missing, ask before pushing or creating a PR.
 Push the branch with upstream tracking and create a ready-for-review pull request
 against the chosen base. Report the pull request URL, branch, final commit, and
 isolated worktree path, then continue to section 6. Do not end the workflow here.
@@ -258,15 +264,16 @@ When the user accepted automatic merge, follow this path instead of the
 manual-polling path below. Poll this command while checks are pending:
 
 ```bash
-gh pr checks <number> --repo <owner/name>
+gh pr checks "<number>" --repo "<owner/name>"
 ```
 
-On each poll, verify the exact PR is still open and its head matches the
-approved SHA. Stop on a changed head and require fresh approval. When every
-check passes for that SHA, merge and verify `MERGED` before cleanup:
+On each poll and immediately before merging, read `state` and `headRefOid`
+for the exact PR. Require it to be open at the approved SHA. If the head changes,
+stop and require fresh approval. When every check passes for that SHA, merge
+and verify `MERGED` before cleanup.
 
 ```bash
-gh pr merge <number> --repo <owner/name> --rebase --match-head-commit "<approved-head-sha>"
+gh pr merge "<number>" --repo "<owner/name>" --rebase --match-head-commit "<approved-head-sha>"
 ```
 
 If the pull request is already `MERGED` (merged by someone else during the
@@ -285,7 +292,7 @@ Do not treat the first `OPEN` observation as the end of the workflow. Poll until
 `state` is `MERGED`:
 
 ```bash
-gh pr view <number> --repo <owner/name> --json state,mergedAt,url
+gh pr view "<number>" --repo "<owner/name>" --json state,mergedAt,url
 ```
 
 Repeat within the deadline while the PR stays `OPEN`. Between polls,
@@ -296,6 +303,9 @@ reports that the PR merged, verify with `gh` before removing the worktree.
 When `state` is `MERGED` inside a T3 Code worktree, do not remove it: T3 Code
 owns its lifecycle. Report the PR URL and that the worktree stays under T3 Code.
 The workflow ends here.
+
+On `MERGED` in a reused non-T3 worktree, report the merge and keep the worktree.
+Only a worktree created by this run qualifies for automatic removal.
 
 When `state` is `MERGED` and this skill created the worktree:
 

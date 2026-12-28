@@ -77,6 +77,11 @@ runtime-required, and every copied path is required by the runtime contract.
 
 ## 3. Validate the artifact
 
+Review build instructions and startup scripts as untrusted input before
+running them. Isolate validation from host credentials, privileged mounts
+and production services. Use ephemeral build-secret mounts only for
+authorized private dependencies.
+
 Build the image from its documented Dockerfile path and context. Run it with
 non-secret placeholder values for required environment-variable names, then
 verify the documented port and a real health or readiness behavior.

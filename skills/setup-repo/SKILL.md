@@ -33,8 +33,10 @@ convention. It works for a fresh repository and for adopting an existing one.
 Look at the current directory; don't assume. Check:
 
 - Is this a Git repository? Run `git rev-parse --git-dir`.
-  - If it fails, the directory is not a repo yet.
-- `git remote -v` — GitHub? GitLab? No remote?
+  - Distinguish an absent repository from a permissions, ownership or Git
+    error. Stop on any unresolved error.
+- Identify remote hosts and names locally. Redact embedded credentials
+  before displaying any URL.
 - `AGENTS.md` / `CLAUDE.md` — which exists? Is there a `## Agent skills` block?
 - `.github/workflows/` — is there already a conventional-commits workflow?
 - `docs/PRINCIPLES.md`, `docs/adr/`, `CONTEXT.md`, `CONTEXT-MAP.md` — present?
@@ -47,7 +49,7 @@ no GitHub remote. Do not create anything the user did not explicitly ask for.
 
 #### 2a. Not a Git repository
 
-If `git rev-parse --git-dir` fails:
+Only after confirming the directory has no Git repository:
 
 1. Ask the user: "This directory is not a Git repository yet. Do you want me to
    create one here?"
@@ -61,6 +63,8 @@ If `git remote -v` returns no GitHub remote (or no remotes at all):
 1. Ask the user: "This repository does not have a GitHub remote. Do you want me
    to create a GitHub repository and wire it as `origin`?"
 2. If yes:
+   - If a non-GitHub `origin` exists, stop and agree on a separate remote
+     name with the user before creation. Substitute it in the examples.
    - Pick visibility based on what the user wants (`--public`, `--private`, or
      `--internal` for organizations). Default to `--private` when unsure.
    - Run `gh repo create` from the current directory so the CLI can infer the
@@ -81,7 +85,8 @@ If `git remote -v` returns no GitHub remote (or no remotes at all):
 
 ### 3. Run setup-matt-pocock-skills
 
-Invoke the `setup-matt-pocock-skills` skill and follow it completely. It
+Check that `setup-matt-pocock-skills` is installed and readable. Stop if
+missing. Invoke the skill and follow it completely. It
 configures the issue tracker, triage labels, and domain-doc layout, and writes
 the `## Agent skills` block. Do not reimplement it here.
 
@@ -106,8 +111,9 @@ If the repository has a GitHub remote, write
 the action by its tag: `momoi-labs/actions/conventional-commits@conventional-commits-v1`.
 
 - If the workflow does not exist, write it.
-- If it exists, update it in place to the current seed. Do not append a second
-  job or a second workflow file.
+- If it exists, compare it with the seed. Preserve local customizations and
+  request approval for any conflicting edits. Update in place without adding
+  a second job or workflow file.
 - If there is no GitHub remote, skip this step and rely on `my-commit` as the
   local gate. Say so.
 

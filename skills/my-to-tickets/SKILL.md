@@ -42,7 +42,8 @@ one, ask and recommend `main`. Fetch `origin`, require the selected
 `origin/<base>` to exist, and record its current commit. If a custom base exists
 only locally, explain that and ask before using it. Record the verified branch
 name for every implementation prompt; do not make later agents resolve it
-again.
+again. Keep the original base SHA in the shared handoff for conformance
+review. On resume, verify and reuse it even if the branch has advanced.
 
 Require `gh` support for native `--parent`, `--blocked-by`,
 `--add-blocked-by`, and the `subIssues` and `blockedBy` JSON fields. Stop with a
@@ -98,7 +99,7 @@ Before changing GitHub, show an approval preview containing:
    state, including the conformance review issue. New children start OPEN.
    Preserve each reused child's verified OPEN or CLOSED state.
 2. The final implementation slice retained by the epic.
-3. Existing sub-issue reconciliation decisions.
+3. Existing sub-issue reconciliation decisions and every proposed edge removal.
 4. The resulting unlock waves, with the conformance review as its own wave and
    the epic as the final wave.
 
@@ -189,8 +190,10 @@ blocker edges managed by this skill, including the conformance review issue.
 After approval, add native `blocked by` relationships from the epic to every
 required leaf and to the conformance review issue, whether open or closed, and
 remove obsolete relationships only when they appeared in that previous managed
-list. Preserve unrelated existing blockers. Re-fetch the epic and verify its OPEN
-state, managed section, preserved content and native relationships.
+list and the approved preview. Verify the live graph again before each
+removal. A marker alone never authorizes a change. Preserve unrelated blockers.
+Re-fetch the epic and verify its OPEN state, managed section, preserved
+content and native relationships.
 
 If any write or verification fails, stop immediately. Report exactly which
 issues and relationships were created or updated so the next run can reconcile
@@ -261,11 +264,12 @@ In `dispatch` mode, for each wave in order:
 5. **Handle errors.** If a subagent fails (error, max-tokens, refusal), ask
    the user: retry, skip, or abort the entire wave.
 
-6. **Next wave.** Repeat for the next wave.
+6. **Next wave.** Recheck every blocker after failures or skips. Never treat
+   a worker finishing as proof the issue is closed. Repeat for the next wave.
 
 The epic prompt (final slice) is NOT dispatched automatically. After all leaf
-waves finish, notify the user: "All leaves finished. Dispatch the epic manually
-when ready." The epic closes via PR from `my-implement`, not via subagent.
+waves finish, print the complete manual epic prompt and tell the user to
+dispatch it when ready. The epic closes via PR from `my-implement`.
 
 ### Prompt variants for both modes
 
