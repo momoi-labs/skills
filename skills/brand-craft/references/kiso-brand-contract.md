@@ -78,15 +78,14 @@ Product repositories ship a pixel-aligned daylight/night panoramic hero pair (`d
 
 ## 6. Editorial Split Social Card (`docs/brand/png/og.png`, `1200×630`)
 
-Standardize `docs/brand/png/og.png` (`1200×630`) for Momoi Labs product repositories around the editorial split layout:
+Use the editorial split layout when the product has an illustrated banner.
 
 - **Right side:** Reuse the dark README hero illustration (`banner-dark` raw/wide art) softly faded leftward into a dark ground matching the brand's dark palette via a smooth horizontal linear gradient (`#111620` or surface-matched dark), framed inside a subtle rounded inner hairline border.
 - **Left column (all elements flush-left on one crisp vertical axis, e.g. `x = 76`):**
-  1. The product's horizontal dark lockup (`lockup-dark.svg` geometry) **100% untouched** — never alter lockup geometry or wedge `by Momoi Labs` underneath the wordmark.
+  1. The product's horizontal dark lockup (`lockup-dark.svg`) with its geometry untouched.
   2. Short memorable tagline (`30–32 px`, semibold) + concise 1–2 line concrete product description (`19–20 px`, muted).
-  3. **Momoi Labs endorsement at bottom-left:** embed the **official small Momoi Labs dark lockup** (`momoi-labs/web/docs/brand/lockup-dark.svg`, `[ //_ ] MOMOI LABS`, scaled cleanly to `~26–28 px` height).
-- **Anti-pattern:** Never splice `[ //_ ] by Momoi Labs` or invent custom `"by Momoi Labs"` text next to the Momoi Labs icon — always use the official Momoi Labs lockup intact and small.
-- **No-banner fallback:** When a repository has no illustrated README banner (e.g., a pure utility library), use a clean centered dark-card layout with the untouched product lockup, tagline, and the official small Momoi Labs lockup cleanly separated below.
+- **No-banner fallback:** Center the untouched product lockup and tagline on a dark card.
+- **Parent or publisher endorsement is opt-in in either layout.** Only add it when the user explicitly requests co-branding or the organization that owns the repository explicitly requests an endorsement. Require the user to supply the asset path. Without both the request and the path, omit it. Keep the approved lockup intact at 26 to 28 px high, at bottom left in the split or separately below the centered product. Never invent attribution text.
 
 ## 7. Real-World Brand Application Mockups (Optional)
 
