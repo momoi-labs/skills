@@ -4,7 +4,7 @@ placeholder with a base64 data URI of <dir>/img/<name>.jpg.
 
 usage: embed.py <video-dir>
 
-Exits with an error when an image is missing or any {{...}} is left over.
+Exits with an error when an image is missing or any literal {{ is left over.
 """
 import base64
 import pathlib
@@ -13,19 +13,29 @@ import sys
 
 
 def main(root):
-    d = pathlib.Path(root)
-    src = (d / "summary.src.html").read_text(encoding="utf-8")
+    d = pathlib.Path(root).resolve()
+    source = d / "summary.src.html"
+    if not source.is_file():
+        sys.exit(f"missing source: {source}")
+    src = source.read_text(encoding="utf-8")
+    images = d / "img"
+    if images.is_symlink():
+        sys.exit("img must be a local directory, not a symlink")
 
     def sub(m):
-        path = d / "img" / f"{m.group(1)}.jpg"
+        path = (images / f"{m.group(1)}.jpg").resolve()
+        if images not in path.parents:
+            sys.exit("image path escapes img directory")
         if not path.is_file():
             sys.exit(f"missing image: {path}")
-        return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
+        data = path.read_bytes()
+        if not data.startswith(bytes.fromhex("ffd8ff")):
+            sys.exit(f"not a JPEG: {path}")
+        return "data:image/jpeg;base64," + base64.b64encode(data).decode()
 
     out = re.sub(r"\{\{IMG:([\w-]+)\}\}", sub, src)
-    left = re.findall(r"\{\{[^}]*\}\}", out)
-    if left:
-        sys.exit(f"placeholders left: {left}")
+    if "{{" in out:
+        sys.exit("unresolved placeholder in summary")
     (d / "summary.html").write_text(out, encoding="utf-8")
     print(f"{len(out) // 1024} KB, {out.count('data:image/jpeg')} images")
 
@@ -33,4 +43,7 @@ def main(root):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("usage: embed.py <video-dir>")
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    except (OSError, UnicodeError, RuntimeError) as exc:
+        sys.exit(str(exc))

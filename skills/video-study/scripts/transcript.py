@@ -3,6 +3,7 @@
 time block (default 30 seconds), each prefixed with [MM:SS] or [H:MM:SS]."""
 import argparse
 import json
+import math
 
 
 def stamp(seconds):
@@ -21,15 +22,31 @@ def main():
     if a.block < 1:
         p.error("--block must be >= 1")
 
-    with open(a.src, encoding="utf-8") as f:
-        events = json.load(f).get("events", [])
+    try:
+        with open(a.src, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as exc:
+        p.error(f"cannot read captions: {exc}")
+    if not isinstance(data, dict) or not isinstance(data.get("events"), list):
+        p.error("expected a JSON object with an events list")
+
     blocks = {}
-    for event in events:
-        text = "".join(seg.get("utf8", "") for seg in event.get("segs", []))
+    for event in data["events"]:
+        if not isinstance(event, dict) or not isinstance(event.get("segs"), list):
+            continue
+        start = event.get("tStartMs")
+        if type(start) not in (int, float) or start < 0:
+            continue
+        if isinstance(start, float) and not math.isfinite(start):
+            continue
+        text = "".join(seg["utf8"] for seg in event["segs"]
+                       if isinstance(seg, dict) and isinstance(seg.get("utf8"), str))
         text = text.replace("\n", " ").strip()
         if text:
-            key = event["tStartMs"] // 1000 // a.block
+            key = int(start) // 1000 // a.block
             blocks.setdefault(key, []).append(text)
+    if not blocks:
+        p.error("no usable caption text with valid timestamps")
     lines = [f"[{stamp(k * a.block)}] " + " ".join(v) for k, v in sorted(blocks.items())]
     with open(a.dst, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
