@@ -214,13 +214,13 @@ git diff --cached
 On failure, never reset blindly. Verify the same worktree and branch, the
 expected HEAD (the recorded base after soft reset or the exact new commit
 recorded from this operation), and the original accepted index tree with
-`git write-tree`. Require an empty `git diff` against the index and no untracked
-files (`git ls-files --others`, including ignored files). Check that no other
-writer or Git operation is active. If any check fails, concurrent edits exist or the state is uncertain,
-stop without resetting. Report the recovery commit and leave all edits
-intact. Only after all checks pass may you restore with
-`git reset --hard "<pre-compaction-commit>"`. Verify the restored commit and
-clean status. Never compact after publication.
+`git write-tree`. Require empty output from both `git diff` and
+`git ls-files --others --exclude-standard`. Ignored files can stay in place.
+Check that no other writer or Git operation is active. If any check fails,
+concurrent edits exist or the state is uncertain, stop without resetting.
+Report the recovery commit and leave all edits intact. Run
+`git reset --hard "<pre-compaction-commit>"` only after all checks pass.
+Verify the restored commit and clean status. Never compact after publication.
 
 Use the resolved work title for the pull request unless the user supplied an
 explicit title. Compare that title with the accepted implementation:
@@ -256,9 +256,11 @@ record the exact approved head SHA from publication, verify the PR's
 
 ## 6. Wait for merge and remove the worktree
 
-Use a single 30-minute deadline for both paths. Poll at most once every 30
-seconds. On timeout report the last state, leave the worktree intact and stop.
-Never restart the deadline on a retry or fix.
+Poll at most once every 30 seconds on either path. Limit CI polling to 30
+minutes per head SHA. A retry on the same SHA keeps the original deadline.
+After a fix push, get fresh approval for the new SHA before resuming automatic
+merge with a new 30-minute CI deadline. If CI times out, report the last
+state, leave the worktree intact and stop.
 
 When the user accepted automatic merge, follow this path instead of the
 manual-polling path below. Poll this command while checks are pending:
@@ -295,10 +297,10 @@ Do not treat the first `OPEN` observation as the end of the workflow. Poll until
 gh pr view "<number>" --repo "<owner/name>" --json state,mergedAt,url
 ```
 
-Repeat within the deadline while the PR stays `OPEN`. Between polls,
-post-publication fixes from the Published branches rules below remain allowed;
-after any such fix, resume polling the same PR until it merges. If the user
-reports that the PR merged, verify with `gh` before removing the worktree.
+Keep polling while the PR stays `OPEN`. The CI deadline does not apply while
+waiting for a human to merge. After any fix allowed under Published branches
+below, resume polling the same PR. If the user reports that the PR merged,
+verify with `gh` before removing the worktree.
 
 When `state` is `MERGED` inside a T3 Code worktree, do not remove it: T3 Code
 owns its lifecycle. Report the PR URL and that the worktree stays under T3 Code.
