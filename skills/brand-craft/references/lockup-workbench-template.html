@@ -446,6 +446,10 @@ const PAYLOAD = JSON.parse(payloadJson);
   const NAV_MARK_PX = 26;
   const NAV_PAD_X = 12;
 
+  function escapeText(value) {
+    return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  }
+
   const word = PAYLOAD.word || "brand";
   const accent = PAYLOAD.accent || "";
   if (accent) {
@@ -453,9 +457,13 @@ const PAYLOAD = JSON.parse(payloadJson);
     document.getElementById("leg-center").style.background = accent;
   }
   if (PAYLOAD.googleFontsHref) {
+    const url = new URL(PAYLOAD.googleFontsHref);
+    if (url.origin !== "https://fonts.googleapis.com" || url.username || url.password) {
+      throw new Error("Expected a Google Fonts stylesheet URL");
+    }
     const gf = document.createElement("link");
     gf.rel = "stylesheet";
-    gf.href = PAYLOAD.googleFontsHref;
+    gf.href = url.href;
     document.head.appendChild(gf);
   }
   if (PAYLOAD.eyebrow) document.getElementById("brand-eyebrow").textContent = PAYLOAD.eyebrow;
@@ -674,20 +682,20 @@ const PAYLOAD = JSON.parse(payloadJson);
     const secSub = PAYLOAD.secondarySub || secText;
     const badgeColor = accent || surf.fg;
 
-    const wmCore = `<span class="wm-text" style="font-family:${fontObj.css};${fontObj.extraCss || ""}font-weight:${state.weight};font-size:${fontPx}px;letter-spacing:${state.tracking}em;color:${surf.fg};transform:scaleY(${sy})">${word}</span>`;
+    const wmCore = `<span class="wm-text" style="font-family:${fontObj.css};${fontObj.extraCss || ""}font-weight:${state.weight};font-size:${fontPx}px;letter-spacing:${state.tracking}em;color:${surf.fg};transform:scaleY(${sy})">${escapeText(word)}</span>`;
 
-    let rightSide = `<span class="wm-text" style="font-family:${fontObj.css};${fontObj.extraCss || ""}font-weight:${state.weight};font-size:${fontPx}px;letter-spacing:${state.tracking}em;color:${surf.fg};transform:translateY(${yShift}px) scaleY(${sy})">${word}</span>`;
+    let rightSide = `<span class="wm-text" style="font-family:${fontObj.css};${fontObj.extraCss || ""}font-weight:${state.weight};font-size:${fontPx}px;letter-spacing:${state.tracking}em;color:${surf.fg};transform:translateY(${yShift}px) scaleY(${sy})">${escapeText(word)}</span>`;
 
     if (secText && secMode === "inline") {
       const kPx = Math.max(9, Math.round(fontPx * 0.42));
       rightSide = `<div style="display:inline-flex;align-items:baseline;gap:${Math.max(5, Math.round(fontPx * 0.22))}px;transform:translateY(${yShift}px)">
         ${wmCore}
-        <span style="font-family:${secFont};font-weight:600;font-size:${kPx}px;letter-spacing:0.08em;color:${surf.muted}">${secText}</span>
+        <span style="font-family:${secFont};font-weight:600;font-size:${kPx}px;letter-spacing:0.08em;color:${surf.muted}">${escapeText(secText)}</span>
       </div>`;
     } else if (secText && (secMode === "seal" || secMode === "hanko")) {
       const hPx = Math.max(8, Math.round(fontPx * 0.32));
       const pad = Math.max(2, Math.round(fontPx * 0.08));
-      const chars = Array.from(secText).map((ch) => `<span>${ch}</span>`).join("");
+      const chars = Array.from(secText).map((ch) => `<span>${escapeText(ch)}</span>`).join("");
       rightSide = `<div style="display:inline-flex;align-items:center;gap:${Math.max(6, Math.round(fontPx * 0.22))}px;transform:translateY(${yShift}px)">
         ${wmCore}
         <span style="display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;padding:${pad}px ${pad + 1}px;border:1.5px solid ${badgeColor};border-radius:3px;color:${badgeColor};font-family:${secFont};font-weight:700;font-size:${hPx}px">${chars}</span>
@@ -696,7 +704,7 @@ const PAYLOAD = JSON.parse(payloadJson);
       const kPx = Math.max(8, Math.round(fontPx * 0.30));
       rightSide = `<div style="display:inline-flex;flex-direction:column;gap:2px;transform:translateY(${yShift}px)">
         ${wmCore}
-        <span style="font-family:${secFont};font-weight:600;font-size:${kPx}px;letter-spacing:0.2em;color:${surf.muted}">${secSub}</span>
+        <span style="font-family:${secFont};font-weight:600;font-size:${kPx}px;letter-spacing:0.2em;color:${surf.muted}">${escapeText(secSub)}</span>
       </div>`;
     }
 
@@ -753,11 +761,11 @@ const PAYLOAD = JSON.parse(payloadJson);
       const lblOuter = isDark ? "#b4ac97" : "#5e5748";
       const lblInner = isDark ? "#5eead4" : "#0f766e";
       markup += `
-        <text x="99%" y="${(parseFloat(yTop) - 3.5).toFixed(1)}" text-anchor="end" fill="${lblOuter}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.outerTop}</text>
-        <text x="99%" y="${(parseFloat(yIn) + 8.5).toFixed(1)}" text-anchor="end" fill="${lblInner}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.innerTop}</text>
-        <text x="99%" y="${(parseFloat(yMid) - 3).toFixed(1)}" text-anchor="end" fill="${cMid}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">${lbls.center}</text>
-        <text x="99%" y="${(parseFloat(yFloor) - 3).toFixed(1)}" text-anchor="end" fill="${lblInner}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.innerFloor}</text>
-        <text x="99%" y="${(parseFloat(yBot) + 9).toFixed(1)}" text-anchor="end" fill="${lblOuter}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${lbls.outerBottom}</text>
+        <text x="99%" y="${(parseFloat(yTop) - 3.5).toFixed(1)}" text-anchor="end" fill="${lblOuter}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${escapeText(lbls.outerTop)}</text>
+        <text x="99%" y="${(parseFloat(yIn) + 8.5).toFixed(1)}" text-anchor="end" fill="${lblInner}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${escapeText(lbls.innerTop)}</text>
+        <text x="99%" y="${(parseFloat(yMid) - 3).toFixed(1)}" text-anchor="end" fill="${cMid}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="700">${escapeText(lbls.center)}</text>
+        <text x="99%" y="${(parseFloat(yFloor) - 3).toFixed(1)}" text-anchor="end" fill="${lblInner}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${escapeText(lbls.innerFloor)}</text>
+        <text x="99%" y="${(parseFloat(yBot) + 9).toFixed(1)}" text-anchor="end" fill="${lblOuter}" font-family="ui-monospace,monospace" font-size="8.5" font-weight="600">${escapeText(lbls.outerBottom)}</text>
       `;
     }
     svgEl.innerHTML = markup;
@@ -839,9 +847,12 @@ const PAYLOAD = JSON.parse(payloadJson);
   };
 
   function loadCustomGoogleFont() {
-    const raw = document.getElementById("gf-input").value.trim();
-    if (!raw) return;
-    const famParam = raw.replace(/\s+/g, "+") + ":wght@400;500;600;700;800";
+    const input = document.getElementById("gf-input");
+    const raw = input.value.trim();
+    const valid = /^[\p{L}\p{M}\p{N} .-]+$/u.test(raw);
+    input.setCustomValidity(valid ? "" : "Enter a font family name without CSS or URL syntax.");
+    if (!input.reportValidity()) return;
+    const famParam = encodeURIComponent(raw).replaceAll("%20", "+") + ":wght@400;500;600;700;800";
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = `https://fonts.googleapis.com/css2?family=${famParam}&display=swap`;
@@ -929,16 +940,16 @@ const PAYLOAD = JSON.parse(payloadJson);
       const fTrk = f.trk ?? defs.tracking;
       card.innerHTML = `
         <div class="f-top">
-          <span class="f-name">${f.name}</span>
-          <span class="f-tag">${f.tag || ""}</span>
+          <span class="f-name">${escapeText(f.name)}</span>
+          <span class="f-tag">${escapeText(f.tag || "")}</span>
         </div>
         <div style="padding:2px 0">
           <div style="display:inline-flex;align-items:center;gap:10px">
             ${renderMark(state.cardsDark ? "dark" : "light", 44, state.symbolH)}
-            <span class="wm-text" style="font-family:${f.css};${f.extraCss || ""}font-weight:${fWeight};font-size:${Math.round((44 * fRatio) / 100)}px;letter-spacing:${fTrk}em;color:${cardSurf.fg}">${word}</span>
+            <span class="wm-text" style="font-family:${f.css};${f.extraCss || ""}font-weight:${fWeight};font-size:${Math.round((44 * fRatio) / 100)}px;letter-spacing:${fTrk}em;color:${cardSurf.fg}">${escapeText(word)}</span>
           </div>
         </div>
-        <div class="f-note">${f.note || ""}</div>
+        <div class="f-note">${escapeText(f.note || "")}</div>
       `;
       card.onclick = () => {
         state.fontId = f.id;
