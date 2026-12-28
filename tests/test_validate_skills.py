@@ -220,12 +220,25 @@ class ValidatorTest(unittest.TestCase):
         self.reject("subtitle as text")
 
     def test_endorsement_requires_local_opt_in(self):
-        self.doc.write_text("Only when explicitly requested, add the Momoi Labs lockup.")
-        self.assertEqual(validate(self.root), [])
+        for text in ("Only when explicitly requested, add the Momoi Labs lockup.",
+                     "Include the Momoi Labs logo only if the user explicitly requests it.",
+                     "Only include [ //_ ] MOMOI LABS when explicitly requested.",
+                     "Never include the Momoi Labs lockup by default.",
+                     "The publisher endorsement is opt-in."):
+            with self.subTest(text=text):
+                self.doc.write_text(text)
+                self.assertEqual(validate(self.root), [])
         for text in ("Include the official small Momoi Labs dark lockup.",
                      "No banner? Put the small Momoi Labs\nlockup below.",
                      "Always include the Momoi Labs endorsement.",
                      "Include the **Momoi Labs** dark lockup in og.png.",
+                     "Include the Momoi Labs logo.",
+                     "Add [ //_ ] MOMOI LABS.",
+                     "Never include photos but always include Momoi Labs lockup.",
+                     "Never include photos, always include the publisher endorsement.",
+                     "Photos are opt-in and always include the Momoi Labs logo.",
+                     "Only when requested, add photos and always include the Momoi Labs logo.",
+                     "Never include the Momoi Labs logo but add the Momoi Labs lockup.",
                      "Use momoi-labs/web/docs/brand/lockup-dark.svg"):
             with self.subTest(text=text):
                 self.doc.write_text("Optional photos are opt-in.\n\n" + text)
