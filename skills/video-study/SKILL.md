@@ -44,7 +44,11 @@ from text and screenshots before use, or omit the affected frames.
 1. Read metadata with `yt-dlp --ignore-config --skip-download --print "%(id)s | %(title)s | %(duration_string)s | %(language)s | %(channel)s" --no-playlist -- "<url>"`.
    Require the entire ID to match `[A-Za-z0-9_-]+`. Stop on an invalid or
    ambiguous ID. Create a private `video-<id>/` (0700) under the current
-   directory, stop if it already exists, enter it, and create `dl/`.
+   directory. If the name is taken, try `video-<id>-2/`, `video-<id>-3/`
+   and so on. Stop on any other error. Enter only the directory you just
+   created and create `dl/` inside it. Use that directory for every
+   `video-<id>/` path in this guide and deep mode. Keep the original ID
+   in timestamp links.
 2. List the captions with `yt-dlp --ignore-config --list-subs --no-playlist -- "<url>"`. Prefer human
    captions in the spoken language. Otherwise use `<lang>-orig` automatic
    captions, which are the original speech recognition and not a machine

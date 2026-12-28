@@ -25,7 +25,7 @@ def main():
     try:
         with open(a.src, encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         p.error(f"cannot read captions: {exc}")
     if not isinstance(data, dict) or not isinstance(data.get("events"), list):
         p.error("expected a JSON object with an events list")
@@ -48,7 +48,7 @@ def main():
     if not blocks:
         p.error("no usable caption text with valid timestamps")
     lines = [f"[{stamp(k * a.block)}] " + " ".join(v) for k, v in sorted(blocks.items())]
-    with open(a.dst, "w", encoding="utf-8") as f:
+    with open(a.dst, "w", encoding="utf-8", errors="replace") as f:
         f.write("\n".join(lines) + "\n")
 
 
