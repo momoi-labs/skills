@@ -24,7 +24,7 @@ convention. It works for a fresh repository and for adopting an existing one.
 - Merge strategy configured to rebase-and-merge (GitHub repositories only).
 - For a repository with Changesets: the `no-changeset` label and permission
   for GitHub Actions to open pull requests (GitHub repositories only).
-- `docs/PRINCIPLES.md` (seeded with four starting principles) and `docs/adr/_template.md` (format).
+- `docs/PRINCIPLES.md` (seeded with five starting principles) and `docs/adr/_template.md` (format).
 
 ## Process
 
@@ -66,13 +66,16 @@ If `git remote -v` returns no GitHub remote (or no remotes at all):
    - Run `gh repo create` from the current directory so the CLI can infer the
      repository name and create the remote automatically. Example:
      ```bash
-     gh repo create --private --source=. --remote=origin --push
+     gh repo create --private --source=. --remote=origin
      ```
    - If the organization matters, use `OWNER/REPO` form:
      ```bash
-     gh repo create momoi-labs/new-repo --private --source=. --remote=origin --push
+     gh repo create momoi-labs/new-repo --private --source=. --remote=origin
      ```
-   - Verify with `git remote -v`.
+   - Verify the remote identity. Never replace an existing `origin` without
+     approval. Creation does not authorize publishing commits. If
+     `git rev-parse --verify HEAD` fails, leave the remote empty until the
+     first commit. Push separately only when the user asks.
 3. If no, skip the GitHub-specific steps below (conventional-commits workflow
    and merge strategy) and rely on `my-commit` as the local gate. Say so.
 
@@ -110,42 +113,58 @@ the action by its tag: `momoi-labs/actions/conventional-commits@conventional-com
 
 ### 6. Merge strategy: rebase and merge
 
-If the repository has a GitHub remote, make rebase-and-merge the only merge
-method. GitHub has no API for the *default* merge button — disabling the other
-two methods leaves rebase as the only option. Idempotent:
+Skip this step without a GitHub remote. Resolve the canonical `owner/repo`
+as `$repo` and confirm it matches the selected checkout. Read current settings
+with `gh api "repos/$repo"`. Skip if rebase is already the only merge method.
+Otherwise preview the repository, current and proposed values for all three
+methods and the exact command. Explain that existing merge and squash options
+will be disabled. Require explicit user confirmation before `gh repo edit`.
+On refusal leave the settings unchanged.
 
 ```bash
-gh repo edit --enable-rebase-merge=true --enable-merge-commit=false --enable-squash-merge=false
+gh repo edit "$repo" --enable-rebase-merge=true --enable-merge-commit=false --enable-squash-merge=false
 ```
 
-If there is no GitHub remote, skip this step.
+Read back the settings and report any mismatch.
 
 ### 7. Releases with Changesets
 
 Run this step only when the repository has `.changeset/` and a GitHub remote.
-The Changeset check skips a pull request that has the `no-changeset` label,
-and the Version workflow opens its pull request with `GITHUB_TOKEN`. Both
-commands are idempotent:
+The Changeset check skips a pull request with the `no-changeset` label.
+Use the same verified `$repo`. Create the label only if missing. Always
+inspect the current Actions permissions.
 
 ```bash
-gh label create no-changeset --force --description "No user-visible change"
-gh api -X PUT repos/{owner}/{repo}/actions/permissions/workflow \
-  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
+gh label create no-changeset --repo "$repo" --description "No user-visible change"
+gh api "repos/$repo/actions/permissions/workflow"
 ```
 
-If the second command fails because the organization blocks the setting, say
-so and tell the user to allow GitHub Actions to create pull requests in the
-organization settings. Without it the Version workflow cannot open its pull
-request.
+Skip the PUT if `can_approve_pull_request_reviews` is already true. Otherwise
+preview the repository, current settings, proposed diff and exact command.
+Explain that this lets Actions create **and approve** pull requests, including
+the Version workflow's release PR. Require separate explicit user confirmation
+before the PUT. On refusal, skip it. Re-read before writing and stop if anything
+changed. Preserve `default_workflow_permissions` and unrelated settings by
+sending only the approved field.
+
+```bash
+gh api -X PUT "repos/$repo/actions/permissions/workflow" \
+  -F can_approve_pull_request_reviews=true
+```
+
+Read back the permissions and verify only the requested field changed.
+If organization policy blocks this setting, report that the Version
+workflow cannot open its pull request and leave the policy alone.
 
 ### 8. Engineering principles and ADR scaffolding
 
 Create these only if they are absent; never overwrite existing content:
 
 - `docs/PRINCIPLES.md` — from [assets/principles.md](assets/principles.md). It
-  ships the preamble, the tie-breaker rule, and four starting principles
+  ships the preamble, the tie-breaker rule, and five starting principles
   (smallest viable change, commit history tells a story, compatibility
-  contract, no silent defaults). Offer to adapt them to this repo.
+  contract, no silent defaults, and append-only decisions). Offer to adapt
+  them to this repo.
 - `docs/adr/_template.md` — from [assets/adr-template.md](assets/adr-template.md).
   It documents the ADR format (YAML frontmatter: `status`, `date`, `supersedes`,
   `superseded_by`, `tags`). Real ADRs are written as decisions are made —
@@ -164,12 +183,12 @@ Optional: if the user wants, help adapt or add principles now using
 | --------------------- | ---- |
 | `.github/workflows/conventional-commits.yml` | update in place; never duplicate |
 | `## Agent skills` block (incl. `### Commit convention`) | update in place; never duplicate |
-| `docs/adr/_template.md` | update in place |
-| `no-changeset` label and Actions workflow permissions | set in place; never duplicate |
+| `no-changeset` label and Actions workflow permissions | reuse existing label, change permissions only after approval |
 
 | Files the user owns | Rule |
 | ------------------- | ---- |
 | `CONTEXT.md` / `CONTEXT-MAP.md` | created only via `setup-matt-pocock-skills` / `domain-modeling`; never overwrite |
+| `docs/adr/_template.md` | create only if absent, never overwrite |
 | `docs/PRINCIPLES.md` (real principles) | create skeleton only if absent; never overwrite |
 | `docs/adr/NNNN-*.md` (real ADRs) | never touch; `/domain-modeling` owns them |
 

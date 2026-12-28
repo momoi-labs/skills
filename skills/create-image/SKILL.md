@@ -80,6 +80,11 @@ runtime-required, and every copied path is required by the runtime contract.
 Build the image from its documented Dockerfile path and context. Run it with
 non-secret placeholder values for required environment-variable names, then
 verify the documented port and a real health or readiness behavior.
+Publish only on loopback with `docker run --rm -d -p 127.0.0.1:<free-port>:<app-port> <image>`.
+Capture the container ID and stop it in a cleanup step even on failure.
+Verify that the test container was removed. Redact credentials, secrets,
+tokens and sensitive build arguments from commands, logs, image history and
+reported output before sharing or saving them.
 
 Inspect the final image size and image history. If a surprising layer or large
 file remains, trace it to its source and remove it when safe; do not chase small
