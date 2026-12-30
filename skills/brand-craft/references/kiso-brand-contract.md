@@ -42,6 +42,11 @@ Every shipped brand folder uses these filenames:
 | `png/og.png` | `1200×630` editorial split social card (or centered dark-card fallback when the repo has no README banner). |
 | `usage.html` | Self-contained local spec preview (`16`, `24`, `32`, `64 px` + light/dark/mono). |
 | `README.md` | Short Momoi-style guide: mark summary, color table, file list, font license, React integration note. |
+| `DESIGN.md` | Optional [visual guide](design-md-guide.md) for identity, landing pages, docs and slides. |
+
+In Ship, show the draft and ask once before writing. Confirm instruction
+pointers separately. For app screens, `docs/kiso.md`, `tokens.css` and
+installed Kiso contracts always take precedence over the guide.
 
 ## 5. README Hero Banners (`banner-light.png` & `banner-dark.png`)
 
@@ -105,8 +110,13 @@ When the product mounts brand assets inline in React (e.g. `Shell.tsx` desktop n
 
 | Profile | Required |
 | --- | --- |
-| `separate-symbol` (default) | All core SVG/HTML/Markdown files in section 4, including `wordmark.svg` and stacked lockups. |
+| `separate-symbol` (default) | All core SVGs, `usage.html` and `README.md`, including `wordmark.svg` and stacked lockups. |
 | `integrated-initial` | `mark.svg`, `mark-mono.svg`, `favicon.svg`, `lockup.svg`, `lockup-mono.svg`, `usage.html`, `README.md`, plus `mark-dark.svg` and `lockup-dark.svg` unless `mark.svg` is theme-adaptive. |
+
+Both profiles allow absent or unmarked `DESIGN.md` guides. The validator
+checks the 65,536-byte limit before reading and validates the v1 marker,
+seven headings and referenced kit files in marked guides. It warns above
+120 lines. Contrast stays in `audit_brand.py --colors`.
 
 Optional raster deliverables in `png/` are validated automatically when present (and never required when absent, preserving backward compatibility for utility repos):
 
