@@ -14,6 +14,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
+from urllib.parse import unquote
 
 BASE_REQUIRED = (
     "mark.svg",
@@ -439,6 +440,127 @@ def check_banners_and_og(png_dir: Path, strict_png: bool) -> tuple[list[str], li
     return errors, warnings, notes
 
 
+DESIGN_HEADINGS = (
+    "Visual posture", "Color and surfaces", "Typography", "Layout and elevation",
+    "Brand assets", "Do and don't", "Sources and scope",
+)
+DESIGN_MAX_BYTES = 65536
+ASSET_SUFFIX = re.compile(r"\.(?:svg|png|jpe?g|webp|ico|html|md|css|tsx?|json|webmanifest)$", re.I)
+
+
+def design_prose(lines: list[str]):
+    fence = ""
+    for number, line in enumerate(lines, 1):
+        if fence:
+            if re.fullmatch(rf"\s*{fence[0]}{{{len(fence)},}}\s*", line):
+                fence = ""
+        elif match := re.match(r"\s*(`{3,}|~{3,})", line):
+            fence = match[1]
+        else:
+            yield number, line
+
+
+def design_links(prose: str):
+    end = 0
+    for link in re.finditer(r"\]\(\s*", prose):
+        if link.start() < end:
+            continue
+        start = link.end()
+        if prose.startswith("<", start):
+            end = prose.find(">", start)
+            if end < 0:
+                yield ""
+                return
+            yield prose[start + 1:end]
+            continue
+        depth = 0
+        end = start
+        while end < len(prose):
+            char = prose[end]
+            if char.isspace() or (char == ")" and not depth):
+                break
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            elif char == "\\":
+                end += 1
+            end += 1
+        yield re.sub(r"\\([() ])", r"\1", prose[start:end])
+
+
+def design_file_exists(root: Path, dest: str) -> bool:
+    try:
+        path = unquote(re.split(r"[?#]", dest, maxsplit=1)[0], errors="strict")
+        if (not path.strip() or path.startswith("/") or path.endswith(("/", "/."))
+                or "\\" in path or ".." in Path(path).parts or re.match(r"^[\w+.-]+:", path)):
+            return False
+        target = (root / path).resolve(strict=True)
+        return target.is_relative_to(root) and target.is_file()
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def check_design(brand_dir: Path) -> tuple[list[str], list[str], list[str]]:
+    guide = brand_dir / "DESIGN.md"
+    try:
+        if not guide.is_symlink() and not guide.exists():
+            return [], [], []
+        root = brand_dir.resolve(strict=True)
+        guide = guide.resolve(strict=True)
+        if not guide.is_relative_to(root) or not guide.is_file():
+            return ["DESIGN.md: expected a file inside the brand directory"], [], []
+        if guide.stat().st_size > DESIGN_MAX_BYTES:
+            return [f"DESIGN.md: exceeds {DESIGN_MAX_BYTES} bytes"], [], []
+        lines = guide.read_text(encoding="utf-8-sig", errors="surrogateescape").splitlines()
+    except (OSError, RuntimeError):
+        return ["DESIGN.md: cannot resolve or read file"], [], []
+
+    prose = list(design_prose(lines))
+    text = "\n".join(line for _, line in prose)
+    markers = re.findall(r"<!--\s*brand-craft-design\b", text)
+    if not markers:
+        return [], [], []
+    if len(markers) != 1:
+        return ["DESIGN.md: duplicate brand-craft-design marker"], [], []
+    marker = re.search(r"^[ \t]*<!-- brand-craft-design: ([0-9]+) -->[ \t]*$", text, re.M)
+    if not marker:
+        return ["DESIGN.md: malformed marker, expected <!-- brand-craft-design: 1 -->"], [], []
+    if marker[1] != "1":
+        return [f"DESIGN.md: unsupported version {marker[1]}, expected 1"], [], []
+    if any(re.search(r"[\udc80-\udcff]", line) for line in lines):
+        return ["DESIGN.md: invalid UTF-8"], [], []
+
+    errors = []
+    warnings = []
+    if len(lines) > 120:
+        warnings.append(f"DESIGN.md: {len(lines)} lines exceeds the 120-line target")
+    for dest in design_links(text):
+        if re.match(r"^(?:https?://|mailto:|#)", dest, re.I):
+            continue
+        if not design_file_exists(root, dest):
+            errors.append(f"DESIGN.md: missing or invalid kit file {dest!r}")
+
+    headings = []
+    section = ""
+    for number, line in prose:
+        if heading := re.match(r"^ {0,3}(#{1,2})\s+(.+)", line):
+            section = re.sub(r"\s+#+$", "", heading[2].strip()) if heading[1] == "##" else ""
+            headings.append(section)
+        if section == "Brand assets":
+            for token in re.findall(r"`([^`]+)`", line):
+                token = token.strip()
+                if "/" in token or token.startswith(".") or ASSET_SUFFIX.search(token):
+                    if not design_file_exists(root, token):
+                        errors.append(f"DESIGN.md:{number}: missing or invalid kit file {token!r}")
+    for name in DESIGN_HEADINGS:
+        if name not in headings:
+            errors.append(f"DESIGN.md: missing ## {name}")
+        elif headings.count(name) > 1:
+            errors.append(f"DESIGN.md: duplicate ## {name}")
+    return errors, warnings, ["Checked DESIGN.md (v1)"]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate a Momoi Labs docs/brand kit.")
     parser.add_argument("brand_dir", help="Path to docs/brand directory")
@@ -486,6 +608,14 @@ def main() -> None:
     errors: list[str] = []
     warnings: list[str] = []
 
+    design_errors, design_warnings, design_notes = check_design(bdir)
+    if design_errors:
+        for warning in design_warnings:
+            print(f"WARN: {warning}")
+        for error in design_errors:
+            print(f"FAIL: {error}")
+        sys.exit(1)
+
     for fname in required:
         if not (bdir / fname).is_file():
             errors.append(f"Missing required brand file: {fname}")
@@ -532,11 +662,11 @@ def main() -> None:
 
     suffix = "" if args.profile == "separate-symbol" else f" (profile: {args.profile})"
     print(f"Checked {len(svgs)} SVGs in {bdir}{suffix}")
-    for note in png_notes:
+    for note in png_notes + design_notes:
         print(note)
     if args.maskable:
         print(f"Checked {len(args.maskable)} maskable PNGs against {args.maskable_background}")
-    for w in warnings:
+    for w in warnings + design_warnings:
         print(f"WARN: {w}")
     for e in errors:
         print(f"FAIL: {e}")

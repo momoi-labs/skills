@@ -242,6 +242,11 @@ When exporting production assets, follow the Momoi Labs contract in
   asset path. Otherwise omit the endorsement. Keep any approved lockup intact,
   separate and small at bottom left or below the centered product.
 
+Offer `docs/brand/DESIGN.md` once in Ship. Show the draft before writing
+and require separate approval for instruction pointers. Follow the
+[design guide](references/design-md-guide.md). For app screens, `docs/kiso.md`,
+`tokens.css` and installed Kiso contracts always take precedence.
+
 Validate the kit with:
 
 ```bash
@@ -256,6 +261,8 @@ The default `separate-symbol` profile keeps the full file set. Use
 `--maskable` only for icons declared `purpose: maskable`. When present in
 `png/`, `banner-{light,dark}.png` (pair completeness, identical dimensions,
 `1600×600..660` range) and `og.png` (`1200×630`) are validated automatically.
+Both profiles check marked `DESIGN.md` guides for version, headings and
+kit-local references. Use `audit_brand.py --colors` for contrast.
 See the contract for full specs.
 
 Done when `validate_brand_kit.py` exits `0`, `audit_brand.py` reports zero

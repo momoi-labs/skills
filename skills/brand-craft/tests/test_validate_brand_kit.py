@@ -9,6 +9,17 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "validate_brand_kit.py"
 MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}"><path fill="#1F7358" d="M0 0h10v10H0z"/></svg>'
 MONO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}"><path fill="currentColor" d="M0 0h10v10H0z"/></svg>'
+MARKER = "<!-- brand-craft-design: 1 -->"
+DESIGN = (
+    f"{MARKER}\n"
+    "## Visual posture\n"
+    "## Color and surfaces\n"
+    "## Typography\n"
+    "## Layout and elevation\n"
+    "## Brand assets\n"
+    "## Do and don't\n"
+    "## Sources and scope\n"
+)
 
 
 def run(*args):
@@ -124,6 +135,180 @@ class IntegratedKit(unittest.TestCase):
         first = run(self.dir).stdout.splitlines()[0]
         self.assertEqual(first, f"Checked 7 SVGs in {self.dir}")
         self.assertIn("(profile: integrated-initial)", run(self.dir, "--profile", "integrated-initial").stdout)
+
+    def check_design(self, text, profile="integrated-initial"):
+        (self.dir / "DESIGN.md").write_bytes(text.encode("utf-8"))
+        result = run(self.dir, "--profile", profile)
+        self.assertEqual(result.stderr, "")
+        return result
+
+    def add_separate_assets(self):
+        for name in ("wordmark.svg", "lockup-stacked.svg", "lockup-stacked-dark.svg", "lockup-stacked-mono.svg"):
+            (self.dir / name).write_text(MONO.format(vb="0 0 30 10"))
+
+    def test_absent_and_unmarked_design_preserve_exact_output(self):
+        self.write_kit()
+        for profile, count, suffix in (("integrated-initial", 7, " (profile: integrated-initial)"),
+                                       ("separate-symbol", 11, "")):
+            with self.subTest(profile=profile):
+                if profile == "separate-symbol":
+                    self.add_separate_assets()
+                expected = (
+                    f"Checked {count} SVGs in {self.dir}{suffix}\n"
+                    "PASS: Brand kit passed all structural, monochrome, SVG hygiene, and React checks.\n"
+                )
+                absent = run(self.dir, "--profile", profile)
+                self.assertEqual((absent.returncode, absent.stdout, absent.stderr), (0, expected, ""))
+                text = f"# My guide\n[other](../other)\n```md\n{DESIGN}\n```\n" + "\n" * 121
+                unmarked = self.check_design(text, profile)
+                self.assertEqual((unmarked.returncode, unmarked.stdout), (0, expected))
+                (self.dir / "DESIGN.md").unlink()
+
+    def test_guide_template_validates_for_both_profiles(self):
+        self.write_kit()
+        guide = SCRIPT.parent.parent / "references/design-md-guide.md"
+        template = guide.read_text(encoding="utf-8").split("```markdown\n")[1].split("```")[0]
+        self.assertTrue(40 <= len(template.splitlines()) <= 120)
+        for profile in ("integrated-initial", "separate-symbol"):
+            if profile == "separate-symbol":
+                self.add_separate_assets()
+            result = self.check_design(template, profile)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("Checked DESIGN.md (v1)", result.stdout)
+
+    def test_integrated_design_bom_crlf_and_local_references(self):
+        self.write_kit()
+        (self.dir / "art").mkdir()
+        (self.dir / "art/photo 1.png").touch()
+        (self.dir / "alias.md").symlink_to("README.md")
+        text = DESIGN.replace("## Brand assets", """## Brand assets
+`mark.svg` `art/photo 1.png` `currentColor` `BrandMark` `--color-accent`
+[preview](usage.html) [inventory](./README.md#fonts) [alias](alias.md)
+![photo](art/photo%201.png) [photo](<art/photo 1.png> "sample")
+[web](https://example.org) [http](http://example.org) [email](mailto:a@example.org) [top](#top)""")
+        result = self.check_design("\ufeff" + text.replace("\n", "\r\n") + "`docs/kiso.md`")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checked DESIGN.md (v1)", result.stdout)
+        self.assertNotIn("WARN:", result.stdout)
+
+    def test_only_referenced_separate_assets_are_checked(self):
+        self.write_kit()
+        text = DESIGN.replace("## Brand assets", "## Brand assets\n`wordmark.svg` `lockup-stacked.svg`")
+        result = self.check_design(text)
+        self.assertEqual(result.returncode, 1)
+        for name in ("wordmark.svg", "lockup-stacked.svg"):
+            self.assertIn(name, result.stdout)
+        self.add_separate_assets()
+        result = self.check_design(text, "separate-symbol")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checked DESIGN.md (v1)", result.stdout)
+
+    def test_design_marker_errors(self):
+        self.write_kit()
+        for marker, problem in (
+            (MARKER + "\n" + MARKER, "duplicate"),
+            (MARKER + MARKER, "duplicate"),
+            ("<!-- brand-craft-design: 2 -->", "unsupported version 2"),
+            ("<!-- brand-craft-design: -->", "malformed"),
+            ("<!-- brand-craft-design: one -->", "malformed"),
+            ("<!-- brand-craft-design 1 -->", "malformed"),
+            ("<!-- brand-craft-design: 1", "malformed"),
+        ):
+            with self.subTest(marker=marker):
+                result = self.check_design(DESIGN.replace(MARKER, marker))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"FAIL: DESIGN.md: {problem}", result.stdout)
+
+    def test_each_design_heading_is_required_once(self):
+        self.write_kit()
+        for heading in DESIGN.splitlines()[1:]:
+            with self.subTest(heading=heading):
+                missing = self.check_design(DESIGN.replace(heading, "#" + heading))
+                self.assertEqual(missing.returncode, 1)
+                self.assertIn(f"missing {heading}", missing.stdout)
+                duplicate = self.check_design(DESIGN + heading)
+                self.assertEqual(duplicate.returncode, 1)
+                self.assertIn(f"duplicate {heading}", duplicate.stdout)
+
+    def test_design_fences_exclude_markers_headings_links_and_assets(self):
+        self.write_kit()
+        for fence in ("```", "~~~"):
+            with self.subTest(fence=fence):
+                example = f"{fence}{fence}md\n{fence}\n{DESIGN}`missing.svg` [bad](../bad)\n{fence}{fence}\n"
+                text = DESIGN.replace("## Brand assets\n", "## Brand assets\n" + example)
+                result = self.check_design(text)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                result = self.check_design(example + DESIGN.replace("## Typography", ""))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing ## Typography", result.stdout)
+
+    def test_design_links_reject_invalid_paths_anywhere(self):
+        self.write_kit()
+        (self.dir / "art").mkdir()
+        for dest in ("", " ", "<>", "missing", "art", ".", "/mark.svg", str(self.dir / "mark.svg"),
+                     "art/../mark.svg", "%2e%2e/mark.svg", "../private", "//host/file", "file:///mark.svg",
+                     "C:/mark.svg", r"..\mark.svg", "mark.svg%00", "?x", "mark.svg/",
+                     "\n../outside\n", "missing(a(b)).svg", "missing file.svg"):
+            with self.subTest(dest=dest):
+                result = self.check_design(DESIGN + f"[valid](mark.svg) [bad]({dest})")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("missing or invalid kit file", result.stdout)
+
+    def test_design_asset_path_detection(self):
+        self.write_kit()
+        paths = ["art/unknown", ".hidden", "../README.md", "/mark.svg", "art/../mark.svg"]
+        paths += ["missing." + ext for ext in "SVG png jpg jpeg webp ico html md css tsx ts json webmanifest".split()]
+        assets = "### Files\n" + " ".join(f"`{path}`" for path in paths)
+        result = self.check_design(DESIGN.replace("## Brand assets", "## Brand assets\n" + assets))
+        self.assertEqual(result.returncode, 1)
+        for path in paths:
+            self.assertIn(repr(path), result.stdout)
+
+    def test_design_symlinks_cannot_escape_or_disclose_targets(self):
+        self.write_kit()
+        with tempfile.TemporaryDirectory() as outside:
+            private = Path(outside) / "private.md"
+            private.write_text(DESIGN)
+            (self.dir / "alias.md").symlink_to(private)
+            (self.dir / "art").symlink_to(outside)
+            (self.dir / "loop.svg").symlink_to("loop.svg")
+            text = DESIGN.replace("## Brand assets", "## Brand assets\n`alias.md` [file](art/private.md) `loop.svg`")
+            result = self.check_design(text)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout.count("missing or invalid kit file"), 3)
+            self.assertNotIn(outside, result.stdout)
+            (self.dir / "loop.svg").unlink()
+            guide = self.dir / "DESIGN.md"
+            guide.unlink()
+            for target in (private, private.with_name("dangling.md"), guide):
+                guide.symlink_to(target)
+                result = run(self.dir, "--profile", "integrated-initial")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("FAIL: DESIGN.md", result.stdout)
+                self.assertNotIn(outside, result.stdout + result.stderr)
+                self.assertEqual(result.stderr, "")
+                guide.unlink()
+
+    def test_design_line_warning_threshold_counts_fenced_lines(self):
+        self.write_kit()
+        for count in (120, 121):
+            text = DESIGN + "~~~\n" + "\n" * (count - len(DESIGN.splitlines()) - 2) + "~~~\n"
+            result = self.check_design(text)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual("WARN: DESIGN.md" in result.stdout, count > 120)
+
+    def test_design_byte_limit_precedes_decoding(self):
+        self.write_kit()
+        text = DESIGN + "é" * 100
+        result = self.check_design(text + "x" * (65536 - len(text.encode())))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        guide = self.dir / "DESIGN.md"
+        for size, problem in ((65537, "65536 bytes"), (65536, "invalid UTF-8")):
+            guide.write_bytes(DESIGN.encode().ljust(size, b"\xff"))
+            result = run(self.dir, "--profile", "integrated-initial")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(problem, result.stdout)
+            self.assertEqual(result.stderr, "")
 
 
 class Maskable(unittest.TestCase):
