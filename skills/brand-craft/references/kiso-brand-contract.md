@@ -113,10 +113,11 @@ When the product mounts brand assets inline in React (e.g. `Shell.tsx` desktop n
 | `separate-symbol` (default) | All core SVGs, `usage.html` and `README.md`, including `wordmark.svg` and stacked lockups. |
 | `integrated-initial` | `mark.svg`, `mark-mono.svg`, `favicon.svg`, `lockup.svg`, `lockup-mono.svg`, `usage.html`, `README.md`, plus `mark-dark.svg` and `lockup-dark.svg` unless `mark.svg` is theme-adaptive. |
 
-Both profiles allow absent or unmarked `DESIGN.md` guides. The validator
-checks the 65,536-byte limit before reading and validates the v1 marker,
-seven headings and referenced kit files in marked guides. It warns above
-120 lines. Contrast stays in `audit_brand.py --colors`.
+Both profiles allow absent or unmarked `DESIGN.md` guides. Put the marker
+at the top because the validator looks for it only in the first 65,536 bytes.
+For marked guides it checks the 65,536-byte limit, kit confinement, the v1
+marker, seven headings and referenced kit files. It warns above 120 lines.
+Contrast stays in `audit_brand.py --colors`.
 
 Optional raster deliverables in `png/` are validated automatically when present (and never required when absent, preserving backward compatibility for utility repos):
 

@@ -164,6 +164,37 @@ class IntegratedKit(unittest.TestCase):
                 self.assertEqual((unmarked.returncode, unmarked.stdout), (0, expected))
                 (self.dir / "DESIGN.md").unlink()
 
+    def test_unmarked_design_skips_size_and_marker_examples(self):
+        self.write_kit()
+        for text in ("x" * 70000, "x" * 65536 + DESIGN, f"`{MARKER}`",
+                     f"``example `{MARKER}` here``", "<!-- brand-craft-design-notes -->"):
+            with self.subTest(prefix=text[:40]):
+                result = self.check_design(text)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("DESIGN.md", result.stdout)
+
+    def test_non_regular_and_unmarked_external_design_preserve_output(self):
+        self.dir = self.dir / "docs" / "brand"
+        self.dir.mkdir(parents=True)
+        self.write_kit()
+        guide = self.dir / "DESIGN.md"
+        baseline = run(self.dir, "--profile", "integrated-initial")
+
+        def assert_unchanged():
+            result = run(self.dir, "--profile", "integrated-initial")
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, baseline.stdout, ""))
+
+        guide.mkdir()
+        assert_unchanged()
+        guide.rmdir()
+        guide.symlink_to("DESIGN.md")
+        assert_unchanged()
+        guide.unlink()
+        guide.symlink_to("../../DESIGN.md")
+        assert_unchanged()
+        (self.dir.parents[1] / "DESIGN.md").write_text("# Architecture")
+        assert_unchanged()
+
     def test_guide_template_validates_for_both_profiles(self):
         self.write_kit()
         guide = SCRIPT.parent.parent / "references/design-md-guide.md"
@@ -254,9 +285,53 @@ class IntegratedKit(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("missing or invalid kit file", result.stdout)
 
+    def test_design_ignores_inline_code_without_hiding_real_assets(self):
+        self.write_kit()
+        text = "```x``` inline\n" + DESIGN.replace("## Brand assets", "## Brand assets\n```x``` inline")
+        result = self.check_design(text + "Write `[label](missing.svg)` or ``[a](missing) `x` here``")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Checked DESIGN.md (v1)", result.stdout)
+        result = self.check_design(text.replace("```x``` inline", "```missing.svg``` inline"))
+        self.assertIn("missing or invalid kit file 'missing.svg'", result.stdout)
+
+    def test_design_reference_links(self):
+        self.write_kit()
+        (self.dir / "two words.md").touch()
+        text = DESIGN + "[x][y] [local][z]\n   [y]: mark.svg\n[z]: <two words.md>\n[web]: https://example.org"
+        result = self.check_design(text)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for dest in ("../outside", "missing.svg", "<missing file.md>"):
+            with self.subTest(dest=dest):
+                result = self.check_design(text.replace("mark.svg", dest))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("missing or invalid kit file", result.stdout)
+
+    def test_design_asset_section_allows_non_paths(self):
+        self.write_kit()
+        tokens = ("<BrandMark />", "https://example.org/x", "http://example.org/x.svg", "mailto:a@b.md",
+                  "#mark.svg", "image/svg+xml", "text/css", "light/dark", "@momoi/brand", ".brand-mark",
+                  "--brand-mark", "currentColor")
+        assets = " ".join(f"`{token}`" for token in tokens)
+        result = self.check_design(DESIGN.replace("## Brand assets", "## Brand assets\n" + assets))
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_design_and_kit_errors_are_reported_together(self):
+        self.write_kit(skip=("README.md",))
+        (self.dir / "broken.svg").symlink_to("missing.svg")
+        (self.dir / "loop.svg").symlink_to("loop.svg")
+        result = self.check_design(MARKER)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL: DESIGN.md: missing ## Typography", result.stdout)
+        self.assertIn("FAIL: Missing required brand file: README.md", result.stdout)
+        for name in ("broken.svg", "loop.svg"):
+            self.assertIn(f"FAIL: {name}: cannot read SVG", result.stdout)
+
     def test_design_asset_path_detection(self):
         self.write_kit()
-        paths = ["art/unknown", ".hidden", "../README.md", "/mark.svg", "art/../mark.svg"]
+        (self.dir / "art").mkdir()
+        paths = ["art/unknown", "png/missing", "../README.md", "/mark.svg", "art/../mark.svg",
+                 "./missing", "~/unknown", "file:missing", r"\\host\share", "C:/missing", r"C:\missing",
+                 r"other\..\unknown", "other/../unknown", "image/missing.svg", "absent.svg#mark", "absent.png?size=2"]
         paths += ["missing." + ext for ext in "SVG png jpg jpeg webp ico html md css tsx ts json webmanifest".split()]
         assets = "### Files\n" + " ".join(f"`{path}`" for path in paths)
         result = self.check_design(DESIGN.replace("## Brand assets", "## Brand assets\n" + assets))
@@ -280,14 +355,12 @@ class IntegratedKit(unittest.TestCase):
             (self.dir / "loop.svg").unlink()
             guide = self.dir / "DESIGN.md"
             guide.unlink()
-            for target in (private, private.with_name("dangling.md"), guide):
-                guide.symlink_to(target)
-                result = run(self.dir, "--profile", "integrated-initial")
-                self.assertEqual(result.returncode, 1)
-                self.assertIn("FAIL: DESIGN.md", result.stdout)
-                self.assertNotIn(outside, result.stdout + result.stderr)
-                self.assertEqual(result.stderr, "")
-                guide.unlink()
+            guide.symlink_to(private)
+            result = run(self.dir, "--profile", "integrated-initial")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("FAIL: DESIGN.md: expected a file inside the brand directory", result.stdout)
+            self.assertNotIn(outside, result.stdout + result.stderr)
+            self.assertEqual(result.stderr, "")
 
     def test_design_line_warning_threshold_counts_fenced_lines(self):
         self.write_kit()
@@ -297,7 +370,7 @@ class IntegratedKit(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertEqual("WARN: DESIGN.md" in result.stdout, count > 120)
 
-    def test_design_byte_limit_precedes_decoding(self):
+    def test_design_byte_limit_precedes_encoding_error(self):
         self.write_kit()
         text = DESIGN + "é" * 100
         result = self.check_design(text + "x" * (65536 - len(text.encode())))

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import math
 import re
+import stat
 import struct
 import sys
 import xml.etree.ElementTree as ET
@@ -83,7 +84,10 @@ def parse_viewbox_strict(value: str) -> list[float] | None:
 
 def check_svg_tree(svg_path: Path, is_mono: bool, must_be_square: bool, allow_origin: bool = False) -> list[str]:
     errors: list[str] = []
-    raw = svg_path.read_text(encoding="utf-8", errors="replace")
+    try:
+        raw = svg_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return [f"{svg_path.name}: cannot read SVG"]
     try:
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
@@ -445,6 +449,7 @@ DESIGN_HEADINGS = (
     "Brand assets", "Do and don't", "Sources and scope",
 )
 DESIGN_MAX_BYTES = 65536
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)")
 ASSET_SUFFIX = re.compile(r"\.(?:svg|png|jpe?g|webp|ico|html|md|css|tsx?|json|webmanifest)$", re.I)
 
 
@@ -454,13 +459,15 @@ def design_prose(lines: list[str]):
         if fence:
             if re.fullmatch(rf"\s*{fence[0]}{{{len(fence)},}}\s*", line):
                 fence = ""
-        elif match := re.match(r"\s*(`{3,}|~{3,})", line):
+        elif match := re.match(r"\s*(`{3,}(?!.*`)|~{3,})", line):
             fence = match[1]
         else:
             yield number, line
 
 
 def design_links(prose: str):
+    for definition in re.finditer(r"^ {0,3}\[[^\]\n]+\]:\s*(?:<([^>\n]+)>|(\S+))", prose, re.M):
+        yield definition[1] or definition[2]
     end = 0
     for link in re.finditer(r"\]\(\s*", prose):
         if link.start() < end:
@@ -501,26 +508,51 @@ def design_file_exists(root: Path, dest: str) -> bool:
         return False
 
 
+def is_design_asset(root: Path, token: str) -> bool:
+    if "<" in token or ">" in token or re.match(r"(?:https?://|mailto:|#|@|--)", token, re.I):
+        return False
+    path = re.split(r"[?#]", token, maxsplit=1)[0]
+    if re.match(r"(?:/|\./|\.\./|~/|file:|\\|[a-z]:[/\\])", path, re.I) or ".." in re.split(r"[/\\]", path):
+        return True
+    if ASSET_SUFFIX.search(path):
+        return True
+    if re.fullmatch(r"(?:application|audio|font|image|model|text|video)/[\w.+-]+", token, re.I):
+        return False
+    directory, slash, rest = path.partition("/")
+    if not slash or not rest:
+        return False
+    try:
+        return directory == "png" or (root / directory).is_dir()
+    except (OSError, ValueError):
+        return False
+
+
 def check_design(brand_dir: Path) -> tuple[list[str], list[str], list[str]]:
     guide = brand_dir / "DESIGN.md"
     try:
-        if not guide.is_symlink() and not guide.exists():
+        if not stat.S_ISREG(guide.stat().st_mode):
             return [], [], []
-        root = brand_dir.resolve(strict=True)
-        guide = guide.resolve(strict=True)
-        if not guide.is_relative_to(root) or not guide.is_file():
-            return ["DESIGN.md: expected a file inside the brand directory"], [], []
-        if guide.stat().st_size > DESIGN_MAX_BYTES:
-            return [f"DESIGN.md: exceeds {DESIGN_MAX_BYTES} bytes"], [], []
-        lines = guide.read_text(encoding="utf-8-sig", errors="surrogateescape").splitlines()
+        with guide.open("rb") as stream:
+            data = stream.read(DESIGN_MAX_BYTES + 1)
     except (OSError, RuntimeError):
-        return ["DESIGN.md: cannot resolve or read file"], [], []
+        return [], [], []
 
+    lines = data[:DESIGN_MAX_BYTES].decode("utf-8-sig", errors="surrogateescape").splitlines()
     prose = list(design_prose(lines))
-    text = "\n".join(line for _, line in prose)
-    markers = re.findall(r"<!--\s*brand-craft-design\b", text)
+    text = "\n".join(CODE_SPAN.sub("`", line) for _, line in prose)
+    markers = re.findall(r"<!--\s*brand-craft-design(?![\w-])", text)
     if not markers:
         return [], [], []
+    try:
+        root = brand_dir.resolve(strict=True)
+        if not guide.resolve(strict=True).is_relative_to(root):
+            return ["DESIGN.md: expected a file inside the brand directory"], [], []
+    except (OSError, RuntimeError):
+        return ["DESIGN.md: cannot resolve file"], [], []
+    if len(data) > DESIGN_MAX_BYTES:
+        return [f"DESIGN.md: exceeds {DESIGN_MAX_BYTES} bytes"], [], []
+    if any(re.search(r"[\udc80-\udcff]", line) for line in lines):
+        return ["DESIGN.md: invalid UTF-8"], [], []
     if len(markers) != 1:
         return ["DESIGN.md: duplicate brand-craft-design marker"], [], []
     marker = re.search(r"^[ \t]*<!-- brand-craft-design: ([0-9]+) -->[ \t]*$", text, re.M)
@@ -528,8 +560,6 @@ def check_design(brand_dir: Path) -> tuple[list[str], list[str], list[str]]:
         return ["DESIGN.md: malformed marker, expected <!-- brand-craft-design: 1 -->"], [], []
     if marker[1] != "1":
         return [f"DESIGN.md: unsupported version {marker[1]}, expected 1"], [], []
-    if any(re.search(r"[\udc80-\udcff]", line) for line in lines):
-        return ["DESIGN.md: invalid UTF-8"], [], []
 
     errors = []
     warnings = []
@@ -548,11 +578,10 @@ def check_design(brand_dir: Path) -> tuple[list[str], list[str], list[str]]:
             section = re.sub(r"\s+#+$", "", heading[2].strip()) if heading[1] == "##" else ""
             headings.append(section)
         if section == "Brand assets":
-            for token in re.findall(r"`([^`]+)`", line):
-                token = token.strip()
-                if "/" in token or token.startswith(".") or ASSET_SUFFIX.search(token):
-                    if not design_file_exists(root, token):
-                        errors.append(f"DESIGN.md:{number}: missing or invalid kit file {token!r}")
+            for span in CODE_SPAN.finditer(line):
+                token = span[2].strip()
+                if is_design_asset(root, token) and not design_file_exists(root, token):
+                    errors.append(f"DESIGN.md:{number}: missing or invalid kit file {token!r}")
     for name in DESIGN_HEADINGS:
         if name not in headings:
             errors.append(f"DESIGN.md: missing ## {name}")
@@ -605,16 +634,7 @@ def main() -> None:
     if not bdir.is_dir():
         sys.exit(f"FAIL: Not a directory: {bdir}")
 
-    errors: list[str] = []
-    warnings: list[str] = []
-
-    design_errors, design_warnings, design_notes = check_design(bdir)
-    if design_errors:
-        for warning in design_warnings:
-            print(f"WARN: {warning}")
-        for error in design_errors:
-            print(f"FAIL: {error}")
-        sys.exit(1)
+    errors, warnings, design_notes = check_design(bdir)
 
     for fname in required:
         if not (bdir / fname).is_file():
@@ -666,7 +686,7 @@ def main() -> None:
         print(note)
     if args.maskable:
         print(f"Checked {len(args.maskable)} maskable PNGs against {args.maskable_background}")
-    for w in warnings + design_warnings:
+    for w in warnings:
         print(f"WARN: {w}")
     for e in errors:
         print(f"FAIL: {e}")

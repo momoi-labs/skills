@@ -39,9 +39,10 @@ Apply the competitor swap test to each rule. If replacing the product name
 with a competitor's leaves the rule equally useful, give a visible example
 or cut the rule.
 
-Use kit-relative inline links. In Brand assets, put literal asset paths in
-backticks. Reference only files shipped for this profile. An integrated
-initial can use the horizontal lockup without a separate wordmark or stack.
+Use kit-relative destinations for inline and reference-style local links.
+In Brand assets, put literal asset paths in backticks. Reference only
+files shipped for this profile. An integrated initial can use the horizontal
+lockup without a separate wordmark or stack.
 
 Adapt this example to the approved project. Remove unsupported examples
 and replace the sample product and source references before approval.
@@ -96,15 +97,17 @@ For app screens, follow `docs/kiso.md`, `tokens.css` and installed Kiso contract
 ## Validation
 
 Run `python3 -I <skill-dir>/scripts/validate_brand_kit.py docs/brand` with
-the kit's profile. The validator checks confinement and the 65,536-byte
-limit before reading. It skips the schema for absent or unmarked guides.
-A marked guide must have one supported marker and all seven headings.
-Fenced examples are ignored. More than 120 lines produces a warning.
+the kit's profile. Put the marker at the top of the file. The validator
+looks for it only in the first 65,536 bytes, ignoring fenced blocks and
+inline code. It skips absent and unmarked guides. A marked guide must stay
+inside the kit, fit within 65,536 bytes and contain exactly one supported
+marker and all seven headings. More than 120 lines produces a warning.
 
-Every local inline link and every path in backticks under Brand assets must
-name a file inside the kit. Avoid absolute paths, parent traversal and links
-through symlinks that leave the kit. HTTP, HTTPS, mailto and fragment links
-need no local file. Run `audit_brand.py --colors` for contrast.
+Every local link (inline or reference-style) and every asset path in
+backticks under Brand assets must name a file inside the kit. Avoid
+absolute paths, parent traversal and links through symlinks that leave
+the kit. HTTP, HTTPS, mailto and fragment links need no local file.
+Run `audit_brand.py --colors` for contrast.
 
 ## Separate pointer approval
 
