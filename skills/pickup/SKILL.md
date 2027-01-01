@@ -11,7 +11,7 @@ Pick up work started on another computer. The handoff document says what was
 happening; the repository says what is true. This skill reconciles the two and
 leaves a task list ready to run.
 
-It pairs with `my-handoff` on the sending side. The file travels however the
+It pairs with `handoff` on the sending side. The file travels however the
 user moved it (AirDrop, scp, sync); this skill only reads it.
 
 ## 1. Resolve the handoff document
