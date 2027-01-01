@@ -8,15 +8,12 @@
     {
       "name": "workflow",
       "source": "./",
-      "description": "Product strategy, brand design, repo setup, tickets, implementation, review, commits, handoffs, container images, and PostgreSQL research.",
+      "description": "Product strategy, brand design, repo setup, review, commits, handoff pickup, container images, and PostgreSQL research.",
       "skills": [
         "./skills/brand-craft",
         "./skills/codex-review",
         "./skills/create-image",
         "./skills/my-commit",
-        "./skills/my-handoff",
-        "./skills/my-implement",
-        "./skills/my-to-tickets",
         "./skills/pg-researcher",
         "./skills/pickup",
         "./skills/product-vision",
