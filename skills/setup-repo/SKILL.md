@@ -1,6 +1,6 @@
 ---
 name: setup-repo
-description: Bootstrap a new or existing repository with Momoi Labs engineering conventions — create the repository on GitHub when the user asks, configure conventional-commits validation for PR titles and commit messages, my-commit as the default commit path, rebase-and-merge as the merge strategy, and PRINCIPLES.md + ADR scaffolding. Idempotent; safe to re-run. Use when setting up a new repository or adopting an existing one.
+description: Bootstrap a new or existing repository with Momoi Labs engineering conventions — create the repository on GitHub when the user asks, configure conventional-commits validation for PR titles and commit messages, my-commit as the default commit path, merge commits (PR title and body) as the merge strategy, and PRINCIPLES.md + ADR scaffolding. Idempotent; safe to re-run. Use when setting up a new repository or adopting an existing one.
 disable-model-invocation: true
 ---
 
@@ -18,10 +18,12 @@ convention. It works for a fresh repository and for adopting an existing one.
 - Issue tracker, triage labels, and domain-doc layout — via the
   `setup-matt-pocock-skills` skill (orchestrated, not reimplemented).
 - A `### Commit convention` block recording that every commit goes through
-  `my-commit`, and that merges use rebase-and-merge.
+  `my-commit`, and that merges use merge commits formatted from the PR title
+  and body.
 - `.github/workflows/conventional-commits.yml` validating PR titles and commit
   messages with the `momoi-labs/actions/conventional-commits` action.
-- Merge strategy configured to rebase-and-merge (GitHub repositories only).
+- Merge strategy configured to merge commits only, formatted from the PR title
+  and body (GitHub repositories only).
 - For a repository with Changesets: the `no-changeset` label and permission
   for GitHub Actions to open pull requests (GitHub repositories only).
 - `docs/PRINCIPLES.md` (seeded with five starting principles) and `docs/adr/_template.md` (format).
@@ -99,8 +101,8 @@ block, add or update this sub-block inside it, in place (never a duplicate):
 ### Commit convention
 
 Create commits with `my-commit` (conventional commits). PR titles and commit
-messages are validated by the `conventional-commits` workflow; merges use
-rebase-and-merge.
+messages are validated by the `conventional-commits` workflow; merges use merge
+commits formatted from the PR title and body.
 ```
 
 ### 5. Conventional commits validation
@@ -117,18 +119,26 @@ the action by its tag: `momoi-labs/actions/conventional-commits@conventional-com
 - If there is no GitHub remote, skip this step and rely on `my-commit` as the
   local gate. Say so.
 
-### 6. Merge strategy: rebase and merge
+### 6. Merge strategy: merge commits (PR title and body)
 
 Skip this step without a GitHub remote. Resolve the canonical `owner/repo`
 as `$repo` and confirm it matches the selected checkout. Read current settings
-with `gh api "repos/$repo"`. Skip if rebase is already the only merge method.
-Otherwise preview the repository, current and proposed values for all three
-methods and the exact command. Explain that existing merge and squash options
-will be disabled. Require explicit user confirmation before `gh repo edit`.
-On refusal leave the settings unchanged.
+with `gh api "repos/$repo"`. Skip if merge commits are already the only merge
+method (`allow_merge_commit` is `true`, `allow_squash_merge` and
+`allow_rebase_merge` are `false`) and `merge_commit_title` is `PR_TITLE` and
+`merge_commit_message` is `PR_BODY`. Otherwise preview the repository, current
+and proposed values for all five settings and the exact command. Explain that
+squash and rebase merge options will be disabled and that merge commits will
+be formatted from the PR title and body. Require explicit user confirmation
+before running the PATCH. On refusal leave the settings unchanged.
 
 ```bash
-gh repo edit "$repo" --enable-rebase-merge=true --enable-merge-commit=false --enable-squash-merge=false
+gh api -X PATCH "repos/$repo" \
+  -F allow_merge_commit=true \
+  -F allow_squash_merge=false \
+  -F allow_rebase_merge=false \
+  -f merge_commit_title=PR_TITLE \
+  -f merge_commit_message=PR_BODY
 ```
 
 Read back the settings and report any mismatch.
