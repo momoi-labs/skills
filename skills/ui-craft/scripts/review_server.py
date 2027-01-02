@@ -152,10 +152,39 @@ def load_previous_rounds(out_dir: Path) -> list[dict]:
             "submittedAt": str(data.get("submittedAt") or ""),
             "agentNote": str(data.get("agentNote") or ""),
             "verdicts": data.get("verdicts") or {},
+            "clearedPriorApprovals": [
+                str(k) for k in (data.get("clearedPriorApprovals") or []) if str(k)
+            ],
             "notes": notes,
         })
     entries.sort(key=lambda item: item["round"])
     return entries
+
+
+def compute_prior_approvals(rounds: list[dict]) -> dict[str, int]:
+    approved: dict[str, int] = {}
+    for entry in rounds:
+        round_num = int(entry.get("round") or 0)
+        cleared = entry.get("clearedPriorApprovals") or []
+        if isinstance(cleared, list):
+            for screen in cleared:
+                approved.pop(str(screen), None)
+        noted_screens = {
+            str(note.get("screenId") or note.get("context") or "")
+            for note in (entry.get("notes") or [])
+            if isinstance(note, dict) and (note.get("screenId") or note.get("context"))
+        }
+        verdicts = entry.get("verdicts") or {}
+        if isinstance(verdicts, dict):
+            for screen, status in verdicts.items():
+                key = str(screen)
+                if status == "approved" and key not in noted_screens:
+                    approved[key] = round_num
+                else:
+                    approved.pop(key, None)
+        for screen in noted_screens:
+            approved.pop(screen, None)
+    return approved
 
 
 def _atomic_write_text(dest: Path, content: str) -> None:
@@ -190,6 +219,13 @@ def save_review(payload: dict, out_dir: Path, agent_note: str = "") -> dict:
         for k, v in verdicts_raw.items()
         if str(v) in ("approved", "rejected", "needs-changes")
     }
+
+    cleared_raw = payload.get("clearedPriorApprovals") or []
+    if not isinstance(cleared_raw, list):
+        raise ValueError("clearedPriorApprovals must be a list")
+    cleared_prior = list(dict.fromkeys(
+        str(k) for k in cleared_raw if str(k) and str(k) not in verdicts
+    ))
 
     notes_raw = payload.get("notes") or []
     if not isinstance(notes_raw, list):
@@ -229,10 +265,11 @@ def save_review(payload: dict, out_dir: Path, agent_note: str = "") -> dict:
             "decoded_atts": decoded_atts,
         })
 
-    if not parsed_notes and not verdicts:
+    if not parsed_notes and not verdicts and not cleared_prior:
         raise ValueError("review has no notes or verdicts")
 
     out_dir = out_dir.resolve()
+    prior_approvals = compute_prior_approvals(load_previous_rounds(out_dir))
     rounds_dir = out_dir / "rounds"
     rounds_dir.mkdir(parents=True, exist_ok=True)
     round_num = next_round_number(rounds_dir)
@@ -282,8 +319,19 @@ def save_review(payload: dict, out_dir: Path, agent_note: str = "") -> dict:
                 "attachments": client_atts,
             })
 
+        current_noted = {
+            note["screenId"] or note["context"]
+            for note in saved_notes
+            if note["screenId"] or note["context"]
+        }
+        carried_approvals = {
+            screen: rnum
+            for screen, rnum in prior_approvals.items()
+            if screen not in verdicts and screen not in current_noted and screen not in cleared_prior
+        }
+
         lines = [f"# UI Craft Review: {title} (Round {round_num})", ""]
-        if verdicts:
+        if verdicts or carried_approvals or cleared_prior:
             lines.append("## Screen verdicts")
             lines.append("")
             labels = {
@@ -293,6 +341,10 @@ def save_review(payload: dict, out_dir: Path, agent_note: str = "") -> dict:
             }
             for screen, status in verdicts.items():
                 lines.append(f"- **{screen}**: {labels.get(status, status)}")
+            for screen, rnum in carried_approvals.items():
+                lines.append(f"- **{screen}**: Approved (Round {rnum})")
+            for screen in cleared_prior:
+                lines.append(f"- **{screen}**: Approval cleared")
             lines.append("")
 
         if saved_notes:
@@ -318,6 +370,7 @@ def save_review(payload: dict, out_dir: Path, agent_note: str = "") -> dict:
             "agentNote": agent_note,
             "title": title,
             "verdicts": verdicts,
+            "clearedPriorApprovals": cleared_prior,
             "notes": saved_notes,
         }
         record_json = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
@@ -352,6 +405,7 @@ def save_review(payload: dict, out_dir: Path, agent_note: str = "") -> dict:
             "submittedAt": submitted_at,
             "agentNote": agent_note,
             "verdicts": verdicts,
+            "clearedPriorApprovals": cleared_prior,
             "notes": client_notes,
         },
     }

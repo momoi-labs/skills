@@ -62,18 +62,22 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px 14px;
+      gap: 8px 12px;
       padding: 8px 14px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
 
-    .topbar-left, .topbar-right, .group {
+    .topbar-head, .topbar-controls, .topbar-right, .group {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 6px;
+    }
+
+    .topbar-right {
+      margin-left: auto;
     }
 
     .title {
@@ -262,7 +266,25 @@
     }
 
     .brief-box.hidden { display: none; }
-    .brief-title { font-weight: 600; font-size: 12.5px; margin-bottom: 4px; }
+    .brief-box.notes-collapsed {
+      align-items: center;
+      padding-block: 7px;
+    }
+    .brief-box.notes-collapsed .brief-head {
+      margin-bottom: 0;
+    }
+    .brief-box.notes-collapsed .brief-list {
+      display: none;
+    }
+    .brief-head {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .brief-title { font-weight: 600; font-size: 12.5px; }
+    .brief-toggle { height: 24px; padding: 0 7px; font-size: 11.5px; }
     .brief-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
     .brief-list li + li { margin-top: 2px; }
 
@@ -384,6 +406,7 @@
       font-weight: 600;
       display: grid;
       place-items: center;
+      cursor: pointer;
     }
     .rail-count.empty { color: var(--muted); font-weight: 400; }
 
@@ -399,16 +422,124 @@
     .workspace.panel-collapsed .panel-body { display: none; }
 
     @media (max-width: 860px) {
+      html, body {
+        height: auto;
+        min-height: 100dvh;
+      }
+      body {
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+      body.drawer-open {
+        overflow: hidden;
+      }
+      .topbar {
+        gap: 6px 8px;
+        padding: 8px 10px;
+      }
+      .topbar-head {
+        order: 1;
+        flex: 1 1 auto;
+        min-width: 0;
+        flex-wrap: nowrap;
+      }
+      .topbar-head .title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin-right: 0;
+      }
+      .topbar-head .pill-tag {
+        display: none;
+      }
+      .topbar-right {
+        order: 2;
+        flex-shrink: 0;
+        margin-left: 0;
+      }
+      .topbar-controls {
+        order: 3;
+        flex: 1 0 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .topbar-controls::-webkit-scrollbar,
+      .tour-stops::-webkit-scrollbar {
+        display: none;
+      }
+      .tour-bar {
+        padding: 6px 10px;
+        gap: 6px;
+        min-height: 0;
+      }
+      .tour-stops {
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .stop-chip {
+        flex-shrink: 0;
+      }
+      .tour-nav {
+        width: 100%;
+        flex-wrap: nowrap;
+      }
+      .tour-nav select {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: none;
+      }
+      .brief-box {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      .brief-box.notes-collapsed {
+        align-items: stretch;
+        padding: 8px 10px;
+      }
+      .brief-copy {
+        width: 100%;
+      }
+      .brief-head {
+        justify-content: space-between;
+      }
+      .brief-actions {
+        width: 100%;
+        flex-wrap: wrap;
+      }
       .workspace, .workspace.panel-collapsed {
         display: block;
         grid-template-columns: none;
+        overflow: visible;
+        flex: 1 0 auto;
       }
-      .stage-col { width: 100%; height: 100%; }
+      .stage-col {
+        width: 100%;
+        height: auto;
+      }
+      .stage {
+        padding: 10px;
+        overflow-x: auto;
+        overflow-y: visible;
+        min-height: 60dvh;
+      }
+      .stage.full-bleed {
+        height: calc(100dvh - 110px);
+        min-height: 480px;
+      }
       .panel-rail { display: none !important; }
       .panel-body { display: flex !important; }
       .drawer-scrim {
         display: block;
-        position: absolute;
+        position: fixed;
         inset: 0;
         background: rgba(0, 0, 0, 0.35);
         z-index: 15;
@@ -421,18 +552,23 @@
         pointer-events: none;
       }
       .drawer {
-        position: absolute;
+        position: fixed;
         top: 0;
         right: 0;
         bottom: 0;
+        height: 100dvh;
         width: min(400px, 92vw);
         z-index: 20;
         box-shadow: -12px 0 32px rgba(0, 0, 0, 0.24);
         transform: translateX(0);
         transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        overscroll-behavior: contain;
       }
       .workspace.panel-collapsed .drawer {
         transform: translateX(100%);
+      }
+      .composer-dock {
+        padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
       }
     }
 
@@ -665,6 +801,7 @@
     }
 
     .verdict-chip {
+      border: none;
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
@@ -673,9 +810,22 @@
       font-weight: 500;
     }
 
+    button.verdict-chip {
+      cursor: pointer;
+    }
+
+    button.verdict-chip:hover {
+      opacity: 0.85;
+    }
+
     .verdict-chip.rejected {
       background: var(--danger-bg);
       color: var(--danger);
+    }
+
+    .verdict-chip.cleared {
+      background: var(--warn-bg);
+      color: var(--warn);
     }
 
     /* Pinned bottom T3-style composer */
@@ -786,23 +936,23 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-left">
+    <div class="topbar-head">
       <span class="title" id="app-title">UI Craft Review</span>
       <span class="pill-tag" id="mode-badge"></span>
-      <div class="group" id="manifest-controls" hidden>
-        <button class="btn btn-sm" id="btn-flip" aria-pressed="true" title="Toggle Before/After at 100% (Space)">Flip 1:1</button>
-        <button class="btn btn-sm" id="btn-side" aria-pressed="false" title="Show Before and After side by side">Side by side</button>
-        <button class="btn btn-sm" id="btn-before" aria-pressed="false">Before</button>
-        <button class="btn btn-sm" id="btn-after" aria-pressed="true">After</button>
-        <button class="btn btn-sm" data-vp="1280">1280</button>
-        <button class="btn btn-sm" data-vp="1000">1000</button>
-        <button class="btn btn-sm" data-vp="390">390</button>
-        <button class="btn btn-sm" id="btn-theme">Light</button>
-        <button class="btn btn-sm" id="btn-scale">100%</button>
-      </div>
+    </div>
+    <div class="group topbar-controls" id="manifest-controls" hidden>
+      <button class="btn btn-sm" id="btn-flip" aria-pressed="true" title="Toggle Before/After at 100% (Space)">Flip 1:1</button>
+      <button class="btn btn-sm" id="btn-side" aria-pressed="false" title="Show Before and After side by side">Side by side</button>
+      <button class="btn btn-sm" id="btn-before" aria-pressed="false">Before</button>
+      <button class="btn btn-sm" id="btn-after" aria-pressed="true">After</button>
+      <button class="btn btn-sm" data-vp="1280">1280</button>
+      <button class="btn btn-sm" data-vp="1000">1000</button>
+      <button class="btn btn-sm" data-vp="390">390</button>
+      <button class="btn btn-sm" id="btn-theme">Light</button>
+      <button class="btn btn-sm" id="btn-scale">100%</button>
     </div>
     <div class="topbar-right">
-      <button class="btn btn-sm" id="btn-toggle-drawer" aria-expanded="true" aria-controls="drawer" title="Toggle agent chat panel (\)">
+      <button class="btn btn-sm" id="btn-toggle-drawer" aria-expanded="false" aria-controls="drawer" title="Toggle agent chat panel (\)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <line x1="15" y1="4" x2="15" y2="20" />
@@ -812,11 +962,11 @@
     </div>
   </header>
 
-  <div class="workspace" id="workspace">
+  <div class="workspace panel-collapsed" id="workspace">
     <div class="stage-col">
       <div class="tour-bar" id="tour-bar" hidden>
         <div class="tour-stops" id="tour-stops"></div>
-        <div class="group">
+        <div class="group tour-nav">
           <button class="btn btn-sm" id="btn-prev" title="Previous stop ([)">Prev</button>
           <button class="btn btn-sm" id="btn-next" title="Next stop (])">Next</button>
           <select id="other-states" hidden aria-label="Other states (auto-verified)"></select>
@@ -825,7 +975,10 @@
 
       <div class="brief-box hidden" id="brief-box">
         <div class="brief-copy">
-          <div class="brief-title" id="brief-title">Changes</div>
+          <div class="brief-head">
+            <div class="brief-title" id="brief-title">Changes</div>
+            <button class="btn btn-sm btn-ghost brief-toggle" id="btn-brief-toggle" type="button" aria-expanded="true" aria-controls="brief-list" hidden>Hide ▴</button>
+          </div>
           <ul class="brief-list" id="brief-list"></ul>
         </div>
         <div class="brief-actions">
@@ -847,7 +1000,7 @@
             <line x1="15" y1="4" x2="15" y2="20" />
           </svg>
         </button>
-        <span class="rail-count empty" id="rail-count" title="Queued notes">0</span>
+        <span class="rail-count empty" id="rail-count" title="No queued items">0</span>
       </div>
 
       <div class="panel-body">
@@ -949,15 +1102,21 @@
         }
       : null;
 
+    const restoredClearedPrior = Array.isArray(savedDraft.clearedPriorApprovals)
+      ? savedDraft.clearedPriorApprovals.filter(k => typeof k === "string" && k)
+      : [];
+
     const state = {
       stopId: savedPrefs.stopId || null,
       compareMode: savedPrefs.compareMode || "flip",
       version: savedPrefs.version || "after",
       viewport: Number(savedPrefs.viewport || 1280),
       theme: savedPrefs.theme || "light",
-      scale: savedPrefs.scale || "1",
-      panelCollapsed: typeof savedPrefs.panelCollapsed === "boolean" ? savedPrefs.panelCollapsed : window.innerWidth <= 860,
+      scale: savedPrefs.scale || (window.innerWidth <= 860 ? "fit" : "1"),
+      panelCollapsed: typeof savedPrefs.panelCollapsed === "boolean" ? savedPrefs.panelCollapsed : true,
+      notesCollapsed: typeof savedPrefs.notesCollapsed === "boolean" ? savedPrefs.notesCollapsed : window.innerWidth <= 860,
       verdicts: (savedDraft.verdicts && typeof savedDraft.verdicts === "object") ? savedDraft.verdicts : {},
+      clearedPriorApprovals: restoredClearedPrior,
       draftImages: restoredDraftImages,
       draftContext: restoredDraftContext,
       pendingImageReads: 0,
@@ -987,6 +1146,7 @@
         theme: state.theme,
         scale: state.scale,
         panelCollapsed: state.panelCollapsed,
+        notesCollapsed: state.notesCollapsed,
       });
     }
 
@@ -1027,6 +1187,7 @@
       const draftText = els.noteInput ? els.noteInput.value : "";
       const payload = {
         verdicts: state.verdicts,
+        clearedPriorApprovals: state.clearedPriorApprovals,
         draftText,
         draftContext: state.draftContext,
         draftImages: state.draftImages,
@@ -1043,6 +1204,7 @@
           try {
             localStorage.setItem(key, JSON.stringify({
               verdicts: state.verdicts,
+              clearedPriorApprovals: state.clearedPriorApprovals,
               draftText,
               draftContext: state.draftContext,
               draftImages: [],
@@ -1075,6 +1237,7 @@
       otherStates: document.getElementById("other-states"),
       briefBox: document.getElementById("brief-box"),
       briefTitle: document.getElementById("brief-title"),
+      briefToggle: document.getElementById("btn-brief-toggle"),
       briefList: document.getElementById("brief-list"),
       focusPreset: document.getElementById("btn-focus-preset"),
       stage: document.getElementById("stage"),
@@ -1172,7 +1335,10 @@
         if (state.stopId && byId[state.stopId]) {
           selectStop(state.stopId, false);
         } else {
-          selectStop(allStops[0].id, true);
+          const firstUnreviewed = tourStops.find(
+            s => !getEffectiveVerdict(s.id).status && !state.notes.some(n => n.screenId === s.id)
+          );
+          selectStop((firstUnreviewed || allStops[0]).id, true);
         }
       }
     }
@@ -1219,14 +1385,57 @@
       return els.contextTag.value.trim() || wrapperCurrentContext;
     }
 
+    function getPriorApprovedMap() {
+      const map = {};
+      for (const r of state.previousRounds) {
+        const roundNum = Number(r.round || 0);
+        for (const k of (r.clearedPriorApprovals || [])) {
+          delete map[k];
+        }
+        const notedScreens = new Set();
+        for (const n of (r.notes || [])) {
+          if (n && (n.screenId || n.context)) notedScreens.add(n.screenId || n.context);
+        }
+        const verdicts = r.verdicts || {};
+        for (const [k, v] of Object.entries(verdicts)) {
+          if (v === "approved" && !notedScreens.has(k)) {
+            map[k] = roundNum;
+          } else {
+            delete map[k];
+          }
+        }
+        for (const k of notedScreens) {
+          delete map[k];
+        }
+      }
+      return map;
+    }
+
+    function getEffectiveVerdict(key) {
+      if (state.verdicts[key]) {
+        return { status: state.verdicts[key], source: "current", round: state.roundNumber };
+      }
+      const hasCurrentNote = state.notes.some(n => (n.screenId || n.context) === key);
+      if (!hasCurrentNote && !state.clearedPriorApprovals.includes(key)) {
+        const priorMap = getPriorApprovedMap();
+        if (priorMap[key]) {
+          return { status: "approved", source: "prior", round: priorMap[key] };
+        }
+      }
+      return { status: "", source: "", round: 0 };
+    }
+
     function syncVerdictButtons() {
-      const current = state.verdicts[currentContextKey()] || "";
-      const approved = current === "approved";
-      const rejected = current === "rejected";
+      const eff = getEffectiveVerdict(currentContextKey());
+      const approved = eff.status === "approved";
+      const rejected = eff.status === "rejected";
+      const approveLabel = approved
+        ? (eff.source === "prior" ? `✓ Approved (R${eff.round})` : "✓ Approved")
+        : "✓ Approve";
       els.verdictOk.setAttribute("aria-pressed", String(approved));
       els.tourApprove.setAttribute("aria-pressed", String(approved));
-      els.tourApprove.textContent = approved ? "✓ Approved" : "✓ Approve";
-      els.verdictOk.textContent = approved ? "✓ Approved" : "✓ Approve";
+      els.tourApprove.textContent = approveLabel;
+      els.verdictOk.textContent = approveLabel;
       els.verdictReject.setAttribute("aria-pressed", String(rejected));
       els.tourReject.setAttribute("aria-pressed", String(rejected));
       els.tourReject.textContent = rejected ? "✕ Rejected" : "✕ Reject";
@@ -1240,7 +1449,8 @@
       for (let offset = 1; offset < tourStops.length; offset++) {
         const candidate = tourStops[(start + offset) % tourStops.length];
         const hasNotes = state.notes.some(n => n.screenId === candidate.id);
-        if (!state.verdicts[candidate.id] && !hasNotes) return candidate.id;
+        const eff = getEffectiveVerdict(candidate.id);
+        if (!eff.status && !hasNotes) return candidate.id;
       }
       return null;
     }
@@ -1248,11 +1458,18 @@
     function toggleCurrentVerdict(target) {
       if (state.submitting || state.sentAndClosed) return;
       const k = currentContextKey();
-      const turningOn = state.verdicts[k] !== target;
-      if (!turningOn) {
+      const eff = getEffectiveVerdict(k);
+      let turningOn = false;
+      if (target === "approved" && eff.status === "approved" && eff.source === "prior") {
+        if (!state.clearedPriorApprovals.includes(k)) {
+          state.clearedPriorApprovals.push(k);
+        }
+      } else if (state.verdicts[k] === target) {
         delete state.verdicts[k];
       } else {
         state.verdicts[k] = target;
+        state.clearedPriorApprovals = state.clearedPriorApprovals.filter(id => id !== k);
+        turningOn = true;
       }
       persistDraft();
       syncVerdictButtons();
@@ -1274,6 +1491,9 @@
       state.panelCollapsed = !expanded;
       els.workspace.classList.toggle("panel-collapsed", !expanded);
       els.toggleDrawer.setAttribute("aria-expanded", String(expanded));
+      if (document.body && document.body.classList) {
+        document.body.classList.toggle("drawer-open", expanded);
+      }
       persistPrefs();
       if (CONFIG.mode === "manifest" && state.scale === "fit") {
         setTimeout(renderManifest, 190);
@@ -1282,15 +1502,26 @@
 
     function renderTourChips() {
       els.tourStops.textContent = "";
+      const priorMap = getPriorApprovedMap();
       tourStops.forEach((s, idx) => {
         const btn = document.createElement("button");
         btn.type = "button";
         const hasNotes = state.notes.some(n => n.screenId === s.id);
         const v = state.verdicts[s.id];
-        const status = v === "rejected" ? "rejected" : hasNotes ? "changes" : v === "approved" ? "ok" : "waiting";
+        const priorRound = !state.clearedPriorApprovals.includes(s.id) ? priorMap[s.id] : 0;
+        const status = v === "rejected"
+          ? "rejected"
+          : hasNotes
+            ? "changes"
+            : (v === "approved" || priorRound)
+              ? "ok"
+              : "waiting";
         btn.className = "stop-chip"
           + (status !== "waiting" ? ` state-${status}` : "")
           + (s.id === state.stopId ? " active" : "");
+        if (!v && !hasNotes && priorRound) {
+          btn.title = `Approved in Round ${priorRound}`;
+        }
         const dot = document.createElement("span");
         dot.className = "stop-dot" + (status !== "waiting" ? ` ${status}` : "");
         const lbl = document.createElement("span");
@@ -1321,9 +1552,17 @@
 
       const bullets = stop.whatChanged || [];
       els.briefBox.classList.remove("hidden");
+      els.briefBox.classList.toggle("notes-collapsed", bullets.length > 0 && state.notesCollapsed);
       els.briefTitle.textContent = bullets.length > 0
         ? `Changes: ${stop.label || stop.id}`
         : (stop.label || stop.id);
+      if (els.briefToggle) {
+        els.briefToggle.hidden = bullets.length === 0;
+        els.briefToggle.setAttribute("aria-expanded", String(!state.notesCollapsed));
+        els.briefToggle.textContent = state.notesCollapsed
+          ? `${bullets.length} ${bullets.length === 1 ? "note" : "notes"} ▾`
+          : "Hide ▴";
+      }
       els.briefList.textContent = "";
       els.briefList.hidden = bullets.length === 0;
       for (const item of bullets) {
@@ -1353,7 +1592,8 @@
       previewFrames.clear();
       const versions = state.compareMode === "side" ? ["before", "after"] : [state.version];
       const h = state.viewport <= 420 ? 844 : 800;
-      const avail = Math.max(320, (els.stage.clientWidth || 800) - 28 - (versions.length - 1) * 14);
+      const stagePad = window.innerWidth <= 860 ? 20 : 28;
+      const avail = Math.max(280, (els.stage.clientWidth || window.innerWidth || 800) - stagePad - (versions.length - 1) * 14);
       const scale = state.scale === "fit" ? Math.min(1, avail / versions.length / state.viewport) : 1;
 
       for (const v of versions) {
@@ -1415,6 +1655,31 @@
         + "var h=document.body?document.body.scrollHeight:0;"
         + "window.parent.postMessage({type:'ui-craft:resize',frameId:id,height:h},origin);"
         + "}catch(_){}}"
+        + "document.addEventListener('submit',function(e){"
+        + "if(e.defaultPrevented)return;"
+        + "var sub=e.submitter;"
+        + "var fm=sub&&sub.getAttribute?(sub.getAttribute('formmethod')||'').toLowerCase():'';"
+        + "var f=e.target;"
+        + "var m=fm||(f&&f.getAttribute?(f.getAttribute('method')||'').toLowerCase():'');"
+        + "if(m==='dialog')return;"
+        + "e.preventDefault();"
+        + "});"
+        + "document.addEventListener('click',function(e){"
+        + "if(e.defaultPrevented)return;"
+        + "var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;"
+        + "if(!a)return;"
+        + "var href=(a.getAttribute('href')||'').trim();"
+        + "if(/^javascript:/i.test(href))return;"
+        + "if((a.getAttribute('target')||'').toLowerCase()==='_blank')return;"
+        + "e.preventDefault();"
+        + "if(href.charAt(0)==='#'&&href.length>1){"
+        + "var tid=href.slice(1);"
+        + "try{tid=decodeURIComponent(tid);}catch(_){}"
+        + "var el=document.getElementById(tid);"
+        + "if(!el&&document.querySelector){try{el=document.querySelector('[name=\"'+tid.replace(/\\\\/g,'\\\\\\\\').replace(/\"/g,'\\\\\"')+'\"]');}catch(_){}}"
+        + "if(el&&el.scrollIntoView)el.scrollIntoView();"
+        + "}"
+        + "});"
         + "window.addEventListener('load',function(){"
         + "send();"
         + "if(typeof ResizeObserver!=='undefined'&&document.body){new ResizeObserver(send).observe(document.body);}"
@@ -1577,6 +1842,26 @@
       return bubble;
     }
 
+    function createVerdictRow(entries) {
+      const vrow = document.createElement("div");
+      vrow.className = "verdict-row";
+      for (const [k, v] of entries) {
+        const label = (byId[k] && byId[k].label) || k;
+        const chip = document.createElement(CONFIG.mode === "manifest" ? "button" : "span");
+        if (CONFIG.mode === "manifest") {
+          chip.type = "button";
+          chip.title = "Jump to this screen";
+          chip.addEventListener("click", () => jumpToContext(k, label));
+        }
+        chip.className = "verdict-chip"
+          + (v === "rejected" ? " rejected" : v === "cleared" ? " cleared" : "");
+        const icon = v === "rejected" ? "✕" : v === "cleared" ? "↺" : "✓";
+        chip.textContent = `${icon} ${label}`;
+        vrow.append(chip);
+      }
+      return vrow;
+    }
+
     function renderThread(scrollToBottom = true) {
       updatePresence();
       els.thread.textContent = "";
@@ -1592,16 +1877,10 @@
         group.className = "msg-user-group";
 
         const verdicts = Object.entries(r.verdicts || {}).filter(([, v]) => v === "approved" || v === "rejected");
-        if (verdicts.length > 0) {
-          const vrow = document.createElement("div");
-          vrow.className = "verdict-row";
-          for (const [k, v] of verdicts) {
-            const chip = document.createElement("span");
-            chip.className = "verdict-chip" + (v === "rejected" ? " rejected" : "");
-            chip.textContent = `${v === "rejected" ? "✕" : "✓"} ${(byId[k] && byId[k].label) || k}`;
-            vrow.append(chip);
-          }
-          group.append(vrow);
+        const cleared = (r.clearedPriorApprovals || []).map(k => [k, "cleared"]);
+        const roundChips = [...verdicts, ...cleared];
+        if (roundChips.length > 0) {
+          group.append(createVerdictRow(roundChips));
         }
 
         for (const n of (r.notes || [])) {
@@ -1621,19 +1900,13 @@
         els.thread.append(createAgentMsg(intro, `Agent · Round ${state.roundNumber}`));
 
         const currentVerdicts = Object.entries(state.verdicts).filter(([, v]) => v === "approved" || v === "rejected");
-        if (currentVerdicts.length > 0 || state.notes.length > 0) {
+        const currentCleared = state.clearedPriorApprovals.map(k => [k, "cleared"]);
+        const currentChips = [...currentVerdicts, ...currentCleared];
+        if (currentChips.length > 0 || state.notes.length > 0) {
           const group = document.createElement("div");
           group.className = "msg-user-group";
-          if (currentVerdicts.length > 0) {
-            const vrow = document.createElement("div");
-            vrow.className = "verdict-row";
-            for (const [k, v] of currentVerdicts) {
-              const chip = document.createElement("span");
-              chip.className = "verdict-chip" + (v === "rejected" ? " rejected" : "");
-              chip.textContent = `${v === "rejected" ? "✕" : "✓"} ${(byId[k] && byId[k].label) || k}`;
-              vrow.append(chip);
-            }
-            group.append(vrow);
+          if (currentChips.length > 0) {
+            group.append(createVerdictRow(currentChips));
           }
           state.notes.forEach((n, idx) => {
             group.append(createUserBubble(n, {
@@ -1642,6 +1915,7 @@
                 if (state.submitting || state.sentAndClosed) return;
                 state.notes.splice(idx, 1);
                 persistDraft();
+                syncVerdictButtons();
                 renderThread(false);
                 if (CONFIG.mode === "manifest") renderTourChips();
                 updateSubmitLabel();
@@ -1831,39 +2105,65 @@
       const extraNote = (els.noteInput.value.trim() || state.draftImages.length > 0 || state.pendingImageReads > 0) ? 1 : 0;
       const totalNotes = state.notes.length + extraNote;
       const totalImages = state.notes.reduce((sum, n) => sum + n.attachments.length, 0) + state.draftImages.length + state.pendingImageReads;
-      const verdictsCount = Object.keys(state.verdicts).length;
+      const verdictValues = Object.values(state.verdicts);
+      const approvedCount = verdictValues.filter(v => v === "approved").length;
+      const rejectedCount = verdictValues.filter(v => v === "rejected").length;
+      const clearedCount = state.clearedPriorApprovals.length;
+      const verdictsCount = approvedCount + rejectedCount;
+      const pendingCount = totalNotes + verdictsCount + clearedCount;
+
       const badgeParts = [];
       if (totalNotes > 0) badgeParts.push(`${totalNotes}`);
       if (totalImages > 0) badgeParts.push(`${totalImages} img`);
+      if (approvedCount > 0) badgeParts.push(`${approvedCount} ✓`);
+      if (rejectedCount > 0) badgeParts.push(`${rejectedCount} ✕`);
+      if (clearedCount > 0) badgeParts.push(`${clearedCount} ↺`);
+
       els.toggleLabel.textContent = badgeParts.length ? `Agent (${badgeParts.join(" · ")})` : "Agent";
-      els.railCount.textContent = String(totalNotes);
-      els.railCount.classList.toggle("empty", totalNotes === 0);
+      els.railCount.textContent = String(pendingCount);
+      els.railCount.classList.toggle("empty", pendingCount === 0);
+
+      const railTitleParts = [];
+      if (totalNotes > 0) railTitleParts.push(`${totalNotes} ${totalNotes === 1 ? "note" : "notes"}`);
+      if (approvedCount > 0) railTitleParts.push(`${approvedCount} approved`);
+      if (rejectedCount > 0) railTitleParts.push(`${rejectedCount} rejected`);
+      if (clearedCount > 0) railTitleParts.push(`${clearedCount} cleared`);
+      els.railCount.title = railTitleParts.length ? railTitleParts.join(", ") : "No queued items";
 
       if (state.sentAndClosed) {
         els.submit.disabled = true;
         els.submitLabel.textContent = "Sent ✓";
         return;
       }
-      if (totalNotes === 0 && verdictsCount === 0) {
+      if (pendingCount === 0) {
         els.submitLabel.textContent = "↑ Send";
       } else {
-        const parts = [];
-        if (totalNotes > 0) parts.push(`${totalNotes}`);
-        if (totalImages > 0) parts.push(`${totalImages} img`);
-        if (totalNotes === 0 && verdictsCount > 0) parts.push(`${verdictsCount} ✓`);
-        els.submitLabel.textContent = `↑ Send (${parts.join(" · ")})`;
+        els.submitLabel.textContent = `↑ Send (${badgeParts.join(" · ")})`;
       }
     }
 
     function buildClientMarkdown() {
       const lines = [`# UI Review: ${CONFIG.title || "Prototype"}`, ""];
       const verdictEntries = Object.entries(state.verdicts);
-      if (verdictEntries.length > 0) {
+      const currentNoted = new Set(state.notes.map(n => n.screenId || n.context).filter(Boolean));
+      const priorMap = getPriorApprovedMap();
+      const carriedEntries = Object.entries(priorMap).filter(
+        ([k]) => !state.verdicts[k] && !currentNoted.has(k) && !state.clearedPriorApprovals.includes(k)
+      );
+      if (verdictEntries.length > 0 || carriedEntries.length > 0 || state.clearedPriorApprovals.length > 0) {
         lines.push("## Screen verdicts", "");
         const labels = { approved: "Approved", rejected: "Rejected", "needs-changes": "Needs changes" };
         for (const [k, v] of verdictEntries) {
           const label = (byId[k] && byId[k].label) || k;
           lines.push(`- **${label}**: ${labels[v] || v}`);
+        }
+        for (const [k, rnum] of carriedEntries) {
+          const label = (byId[k] && byId[k].label) || k;
+          lines.push(`- **${label}**: Approved (Round ${rnum})`);
+        }
+        for (const k of state.clearedPriorApprovals) {
+          const label = (byId[k] && byId[k].label) || k;
+          lines.push(`- **${label}**: Approval cleared`);
         }
         lines.push("");
       }
@@ -1890,12 +2190,13 @@
       try {
         await waitForPendingImages();
         commitDraftNote(true);
-        if (state.notes.length === 0 && Object.keys(state.verdicts).length === 0) {
+        if (state.notes.length === 0 && Object.keys(state.verdicts).length === 0 && state.clearedPriorApprovals.length === 0) {
           showStatus("Add a note, screenshot, or approval first.", "err");
           return;
         }
         const submittedNoteIds = new Set(state.notes.map(n => n.id));
         const submittedVerdicts = { ...state.verdicts };
+        const submittedCleared = state.clearedPriorApprovals.slice();
         const submittedNotes = state.notes.map(n => ({
           screenId: n.screenId,
           context: n.context,
@@ -1912,6 +2213,7 @@
           body: JSON.stringify({
             title: CONFIG.title || "Prototype",
             verdicts: submittedVerdicts,
+            clearedPriorApprovals: submittedCleared,
             notes: submittedNotes,
           }),
         });
@@ -1937,9 +2239,10 @@
         for (const [k, v] of Object.entries(submittedVerdicts)) {
           if (state.verdicts[k] === v) delete state.verdicts[k];
         }
+        state.clearedPriorApprovals = state.clearedPriorApprovals.filter(k => !submittedCleared.includes(k));
         state.storageWarningActive = false;
         removeStorage(prevDraftKey);
-        if (state.notes.length > 0 || Object.keys(state.verdicts).length > 0 || hasActiveDraft()) {
+        if (state.notes.length > 0 || Object.keys(state.verdicts).length > 0 || state.clearedPriorApprovals.length > 0 || hasActiveDraft()) {
           persistDraft();
         }
         renderDraftThumbs();
@@ -1971,8 +2274,16 @@
       setPanelExpanded(els.workspace.classList.contains("panel-collapsed"));
     });
     els.railExpand.addEventListener("click", () => setPanelExpanded(true));
+    els.railCount.addEventListener("click", () => setPanelExpanded(true));
     els.closeDrawer.addEventListener("click", () => setPanelExpanded(false));
     els.drawerScrim.addEventListener("click", () => setPanelExpanded(false));
+    if (els.briefToggle) {
+      els.briefToggle.addEventListener("click", () => {
+        state.notesCollapsed = !state.notesCollapsed;
+        persistPrefs();
+        renderManifest();
+      });
+    }
 
     els.addNote.addEventListener("click", () => {
       queueDraftNote(true);
@@ -2177,6 +2488,9 @@
     if (savedDraft.draftText) els.noteInput.value = savedDraft.draftText;
     els.workspace.classList.toggle("panel-collapsed", state.panelCollapsed);
     els.toggleDrawer.setAttribute("aria-expanded", String(!state.panelCollapsed));
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle("drawer-open", !state.panelCollapsed);
+    }
     if (CONFIG.mode === "manifest") {
       initManifest();
     } else {
