@@ -5,20 +5,68 @@ Agent Skills-compatible clients.
 
 ## Prerequisite
 
-Some skills in this repository orchestrate or pair with workflows maintained in
-[`mattpocock/skills`](https://github.com/mattpocock/skills):
+Some skills in this repository orchestrate or pair with upstream skills:
 
-| Skill        | Upstream dependency        |
-| ------------ | -------------------------- |
-| `setup-repo` | `setup-matt-pocock-skills` |
-| `pickup`     | `handoff`                  |
+| Skill        | Upstream dependency                                                                                     | Repository / Source                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup-repo` | `setup-matt-pocock-skills`                                                                              | [`mattpocock/skills`](https://github.com/mattpocock/skills)                                                                                                     |
+| `pickup`     | `handoff`                                                                                               | [`mattpocock/skills`](https://github.com/mattpocock/skills)                                                                                                     |
+| `ui-craft`   | `impeccable`, `web-design-guidelines`, `modern-web-guidance`, `humanizer`, `diagram-design` *(diagrams optional)*, `frontend-design` *(greenfield optional)* | [`pbakaus/impeccable`](https://github.com/pbakaus/impeccable), [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills), [`GoogleChrome/modern-web-guidance`](https://github.com/GoogleChrome/modern-web-guidance), [`blader/humanizer`](https://github.com/blader/humanizer), [`cathrynlavery/diagram-design`](https://github.com/cathrynlavery/diagram-design), [`anthropics/skills`](https://github.com/anthropics/skills) |
+
+### Dependency graph
+
+Solid arrows are core dependencies; dashed arrows are optional or mode-specific.
+
+```mermaid
+flowchart LR
+  subgraph local["momoi-labs/skills"]
+    ui-craft["ui-craft"]
+    brand-craft["brand-craft"]
+    setup-repo["setup-repo"]
+    pickup["pickup"]
+    codex-review["codex-review"]
+    product-vision["product-vision"]
+    my-commit["my-commit"]
+  end
+
+  subgraph upstream["Upstream skills"]
+    impeccable["impeccable"]
+    wdg["web-design-guidelines"]
+    mwg["modern-web-guidance"]
+    humanizer["humanizer"]
+    diagram-design["diagram-design"]
+    frontend-design["frontend-design"]
+    setup-mp["setup-matt-pocock-skills"]
+    handoff["handoff"]
+  end
+
+  ui-craft --> impeccable
+  ui-craft --> wdg
+  ui-craft --> mwg
+  ui-craft --> humanizer
+  ui-craft -.->|diagrams| diagram-design
+  ui-craft -.->|greenfield| frontend-design
+
+  brand-craft -.->|explore| product-vision
+  setup-repo --> setup-mp
+  setup-repo --> my-commit
+  pickup --> handoff
+  codex-review --> my-commit
+  product-vision --> my-commit
+```
 
 The Agent Skills specification and the `skills` CLI do not currently resolve
-transitive skill dependencies. Install Matt Pocock's skills before installing
+transitive skill dependencies. Install the upstream skills before installing
 this repository:
 
 ```bash
 npx skills@latest add mattpocock/skills
+npx skills@latest add pbakaus/impeccable --skill impeccable
+npx skills@latest add vercel-labs/agent-skills --skill web-design-guidelines
+npx skills@latest add GoogleChrome/modern-web-guidance --skill modern-web-guidance
+npx skills@latest add blader/humanizer --skill humanizer
+npx skills@latest add cathrynlavery/diagram-design --skill diagram-design
+npx skills@latest add anthropics/skills --skill frontend-design
 npx skills@latest add momoi-labs/skills
 ```
 
@@ -36,23 +84,25 @@ Codex, Cursor, and OpenCode:
 For a non-interactive global installation into all four:
 
 ```bash
-npx skills@latest add mattpocock/skills \
-  --skill '*' \
-  --agent claude-code \
-  --agent codex \
-  --agent cursor \
-  --agent opencode \
-  --global \
-  --yes
-
-npx skills@latest add momoi-labs/skills \
-  --skill '*' \
-  --agent claude-code \
-  --agent codex \
-  --agent cursor \
-  --agent opencode \
-  --global \
-  --yes
+for repo_and_skill in \
+  "mattpocock/skills:*" \
+  "pbakaus/impeccable:impeccable" \
+  "vercel-labs/agent-skills:web-design-guidelines" \
+  "GoogleChrome/modern-web-guidance:modern-web-guidance" \
+  "blader/humanizer:humanizer" \
+  "cathrynlavery/diagram-design:diagram-design" \
+  "anthropics/skills:frontend-design" \
+  "momoi-labs/skills:*"
+do
+  npx skills@latest add "${repo_and_skill%%:*}" \
+    --skill "${repo_and_skill#*:}" \
+    --agent claude-code \
+    --agent codex \
+    --agent cursor \
+    --agent opencode \
+    --global \
+    --yes
+done
 ```
 
 Drop `--global` to install into the current project instead. Confirm what landed
@@ -65,7 +115,7 @@ group you want:
 
 | Plugin          | Skills                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------ |
-| `workflow`      | `brand-craft`, `codex-review`, `create-image`, `my-commit`, `pg-researcher`, `pickup`, `product-vision`, `setup-repo` |
+| `workflow`      | `brand-craft`, `codex-review`, `create-image`, `my-commit`, `pg-researcher`, `pickup`, `product-vision`, `setup-repo`, `ui-craft` |
 | `adhd-friendly` | `focus-buddy`, `video-study`                                                                           |
 
 With the skills CLI, list the group's skills:
@@ -153,6 +203,7 @@ Self-contained HTML pages that put the answer first and keep the rest one click 
 | `pg-researcher`  | PostgreSQL source code and mailing list researcher                                                                                                |
 | `product-vision` | Golden Circle interview distilled into a falsifiable `STRATEGY.md` with trade-offs, anti-vision, operational profiles, and critical journeys      |
 | `setup-repo`     | One-shot bootstrap: conventional-commits validation, `my-commit` as default commit, merge commits (PR title and body), `PRINCIPLES.md` + ADR scaffolding |
+| `ui-craft`       | Routes UI review, redesign, prototyping, diagrams, copy cleanup, and web modernization across `impeccable`, `web-design-guidelines`, `modern-web-guidance`, `humanizer`, `diagram-design`, and greenfield-only `frontend-design` |
 
 ## Repository layout
 

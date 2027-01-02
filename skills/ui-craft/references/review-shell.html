@@ -1,0 +1,2193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UI Craft Review</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f4f3f0, #0b0c10);
+      --panel: light-dark(#faf9f7, #111318);
+      --surface: light-dark(#ffffff, #171a22);
+      --surface-muted: light-dark(#efeee9, #1b1f29);
+      --surface-hover: light-dark(#e6e4dd, #232836);
+      --bubble-user: light-dark(#eceae3, #1e2330);
+      --bubble-draft: light-dark(#ffffff, #161a24);
+      --border: light-dark(#e2dfd7, #252a36);
+      --border-strong: light-dark(#c8c4b8, #373e50);
+      --text: light-dark(#171614, #f2f3f7);
+      --muted: light-dark(#64615b, #959cae);
+      --accent: light-dark(#181715, #f2f3f7);
+      --accent-fg: light-dark(#ffffff, #0b0c10);
+      --ok: light-dark(#15803d, #4ade80);
+      --ok-bg: light-dark(#dcfce7, rgba(74, 222, 128, 0.14));
+      --warn: light-dark(#b45309, #fbbf24);
+      --warn-bg: light-dark(#fef3c7, rgba(251, 191, 36, 0.14));
+      --danger: light-dark(#b91c1c, #f87171);
+      --danger-bg: light-dark(#fee2e2, rgba(248, 113, 113, 0.14));
+      --ring: light-dark(#2563eb, #60a5fa);
+      --radius: 10px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.48;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: inherit;
+    }
+
+    button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .topbar-left, .topbar-right, .group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .title {
+      font-weight: 600;
+      font-size: 13.5px;
+      margin-right: 4px;
+    }
+
+    .pill-tag {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .btn[aria-pressed="true"], .btn.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .btn-primary:hover { opacity: 0.9; background: var(--accent); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-ok[aria-pressed="true"] { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+    .btn-danger[aria-pressed="true"] { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    .btn-ghost:hover { background: var(--surface-muted); color: var(--text); }
+    .btn-sm { height: 28px; padding: 0 9px; font-size: 12px; }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      opacity: 0.68;
+    }
+
+    select {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      max-width: 240px;
+    }
+
+    .workspace {
+      flex: 1;
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 400px;
+      min-height: 0;
+      overflow: hidden;
+      transition: grid-template-columns 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .workspace.panel-collapsed {
+      grid-template-columns: minmax(0, 1fr) 44px;
+    }
+
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .tour-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 46px;
+      padding: 7px 14px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tour-stops {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .stop-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .stop-chip.state-ok {
+      background: var(--ok-bg);
+      border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+    }
+
+    .stop-chip.state-changes {
+      background: var(--warn-bg);
+      border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+    }
+
+    .stop-chip.state-rejected {
+      background: var(--danger-bg);
+      border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+    }
+
+    .stop-chip.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    .stop-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1.5px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+    .stop-chip.active .stop-dot { border-color: rgba(255, 255, 255, 0.7); background: transparent; }
+    .stop-dot.ok { background: var(--ok); border-color: var(--ok); }
+    .stop-dot.changes { background: var(--warn); border-color: var(--warn); }
+    .stop-dot.rejected { background: var(--danger); border-color: var(--danger); }
+    .stop-chip.active .stop-dot.ok { background: var(--ok); border-color: var(--ok); }
+    .stop-chip.active .stop-dot.changes { background: var(--warn); border-color: var(--warn); }
+    .stop-chip.active .stop-dot.rejected { background: var(--danger); border-color: var(--danger); }
+
+    .brief-box {
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .brief-copy {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .brief-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      flex-wrap: nowrap;
+    }
+
+    .brief-box.hidden { display: none; }
+    .brief-title { font-weight: 600; font-size: 12.5px; margin-bottom: 4px; }
+    .brief-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+    .brief-list li + li { margin-top: 2px; }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      gap: 14px;
+      padding: 14px;
+      overflow: auto;
+      min-height: 0;
+      background: var(--bg);
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .stage.full-bleed {
+      padding: 0;
+      overflow: auto;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: none;
+      margin-inline: auto;
+    }
+
+    .pane.full-bleed {
+      width: 100%;
+      min-height: 100%;
+      height: 100%;
+      gap: 0;
+      margin-inline: 0;
+    }
+
+    .pane-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .frame-box {
+      overflow: hidden;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: #ffffff;
+    }
+
+    .pane.full-bleed .frame-box {
+      width: 100%;
+      height: 100%;
+      border: none;
+      border-radius: 0;
+      overflow: hidden;
+    }
+
+    iframe {
+      display: block;
+      border: 0;
+      transform-origin: 0 0;
+      background: #ffffff;
+    }
+
+    /* Collapsible ConsoleShell-style Agent Thread Panel */
+    .drawer-scrim { display: none; }
+
+    .drawer {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-rail {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 6px;
+      height: 100%;
+    }
+
+    .rail-btn {
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .rail-btn:hover { background: var(--surface-hover); color: var(--text); }
+
+    .rail-count {
+      min-width: 22px;
+      height: 22px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+    }
+    .rail-count.empty { color: var(--muted); font-weight: 400; }
+
+    .panel-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .workspace.panel-collapsed .panel-rail { display: flex; }
+    .workspace.panel-collapsed .panel-body { display: none; }
+
+    @media (max-width: 860px) {
+      .workspace, .workspace.panel-collapsed {
+        display: block;
+        grid-template-columns: none;
+      }
+      .stage-col { width: 100%; height: 100%; }
+      .panel-rail { display: none !important; }
+      .panel-body { display: flex !important; }
+      .drawer-scrim {
+        display: block;
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 15;
+        opacity: 1;
+        pointer-events: auto;
+        transition: opacity 160ms ease;
+      }
+      .workspace.panel-collapsed .drawer-scrim {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .drawer {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(400px, 92vw);
+        z-index: 20;
+        box-shadow: -12px 0 32px rgba(0, 0, 0, 0.24);
+        transform: translateX(0);
+        transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .workspace.panel-collapsed .drawer {
+        transform: translateX(100%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .workspace, .drawer, .drawer-scrim, .status-dot.pulsing { transition: none; animation: none; }
+    }
+
+    /* Thread header */
+    .thread-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 46px;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .agent-presence {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--ok);
+      flex-shrink: 0;
+    }
+
+    .status-dot.working {
+      background: var(--warn);
+      animation: pulse 1.3s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .presence-text {
+      font-size: 12.5px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Scrollable chat timeline */
+    .thread {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .round-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--muted);
+      margin: 4px 0 2px;
+    }
+
+    .round-divider::before, .round-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .msg-agent {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      padding-right: 12px;
+    }
+
+    .agent-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 11px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .agent-body {
+      font-size: 13px;
+      color: var(--text);
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    .agent-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 2px;
+      font-weight: 500;
+    }
+
+    .msg-user-group {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      padding-left: 20px;
+    }
+
+    .msg-user {
+      max-width: 100%;
+      width: fit-content;
+      min-width: 160px;
+      background: var(--bubble-user);
+      border-radius: 14px 14px 4px 14px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .msg-user.draft {
+      background: var(--bubble-draft);
+      border: 1px dashed var(--border-strong);
+    }
+
+    .msg-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .screen-pill {
+      border: none;
+      background: transparent;
+      padding: 0;
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      text-align: left;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .screen-pill:hover { color: var(--text); text-decoration: underline; }
+
+    .draft-badge {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--warn);
+    }
+
+    .msg-text {
+      font-size: 13.5px;
+      line-height: 1.48;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+    }
+
+    .msg-thumbs, .draft-thumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .thumb {
+      position: relative;
+      width: 72px;
+      height: 52px;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+    }
+
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .thumb-del {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(0, 0, 0, 0.75);
+      color: #ffffff;
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .verdict-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+
+    .verdict-chip {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok);
+      font-weight: 500;
+    }
+
+    .verdict-chip.rejected {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    /* Pinned bottom T3-style composer */
+    .composer-dock {
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .status-banner {
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      display: none;
+    }
+    .status-banner.visible { display: block; }
+    .status-banner.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+    .status-banner.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+    .status-banner.err { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger); }
+
+    .composer-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .composer-card:focus-within {
+      border-color: var(--ring);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 20%, transparent);
+    }
+
+    .composer-card.drag-over {
+      border-style: dashed;
+      border-color: var(--ring);
+      background: var(--surface-muted);
+    }
+
+    .composer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .context-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: var(--surface-muted);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .context-input:focus {
+      color: var(--text);
+      outline: none;
+    }
+
+    .composer-card textarea {
+      width: 100%;
+      min-height: 54px;
+      max-height: 150px;
+      resize: vertical;
+      border: none;
+      background: transparent;
+      padding: 2px 2px;
+      line-height: 1.48;
+      outline: none;
+    }
+
+    .composer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .paste-hint {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    dialog.lightbox {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel);
+      color: var(--text);
+      padding: 12px;
+      max-width: 92vw;
+      max-height: 90vh;
+    }
+    dialog.lightbox::backdrop { background: rgba(0, 0, 0, 0.72); }
+    dialog.lightbox img { display: block; max-width: 86vw; max-height: 78vh; border-radius: 6px; }
+    .lightbox-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 12px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="title" id="app-title">UI Craft Review</span>
+      <span class="pill-tag" id="mode-badge"></span>
+      <div class="group" id="manifest-controls" hidden>
+        <button class="btn btn-sm" id="btn-flip" aria-pressed="true" title="Toggle Before/After at 100% (Space)">Flip 1:1</button>
+        <button class="btn btn-sm" id="btn-side" aria-pressed="false" title="Show Before and After side by side">Side by side</button>
+        <button class="btn btn-sm" id="btn-before" aria-pressed="false">Before</button>
+        <button class="btn btn-sm" id="btn-after" aria-pressed="true">After</button>
+        <button class="btn btn-sm" data-vp="1280">1280</button>
+        <button class="btn btn-sm" data-vp="1000">1000</button>
+        <button class="btn btn-sm" data-vp="390">390</button>
+        <button class="btn btn-sm" id="btn-theme">Light</button>
+        <button class="btn btn-sm" id="btn-scale">100%</button>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-sm" id="btn-toggle-drawer" aria-expanded="true" aria-controls="drawer" title="Toggle agent chat panel (\)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <line x1="15" y1="4" x2="15" y2="20" />
+        </svg>
+        <span id="toggle-label">Agent</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <div class="stage-col">
+      <div class="tour-bar" id="tour-bar" hidden>
+        <div class="tour-stops" id="tour-stops"></div>
+        <div class="group">
+          <button class="btn btn-sm" id="btn-prev" title="Previous stop ([)">Prev</button>
+          <button class="btn btn-sm" id="btn-next" title="Next stop (])">Next</button>
+          <select id="other-states" hidden aria-label="Other states (auto-verified)"></select>
+        </div>
+      </div>
+
+      <div class="brief-box hidden" id="brief-box">
+        <div class="brief-copy">
+          <div class="brief-title" id="brief-title">Changes</div>
+          <ul class="brief-list" id="brief-list"></ul>
+        </div>
+        <div class="brief-actions">
+          <button class="btn btn-sm" id="btn-focus-preset" hidden>Focus view</button>
+          <button class="btn btn-sm btn-ok" id="btn-tour-approve" aria-pressed="false" type="button">✓ Approve</button>
+          <button class="btn btn-sm btn-danger" id="btn-tour-reject" aria-pressed="false" type="button">✕ Reject</button>
+        </div>
+      </div>
+
+      <main class="stage" id="stage"></main>
+    </div>
+
+    <div class="drawer-scrim" id="drawer-scrim" aria-hidden="true"></div>
+    <aside class="drawer" id="drawer" aria-label="Agent review conversation">
+      <div class="panel-rail">
+        <button class="rail-btn" id="btn-rail-expand" type="button" aria-label="Expand agent chat" title="Expand agent chat (\)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="15" y1="4" x2="15" y2="20" />
+          </svg>
+        </button>
+        <span class="rail-count empty" id="rail-count" title="Queued notes">0</span>
+      </div>
+
+      <div class="panel-body">
+        <div class="thread-head">
+          <div class="agent-presence">
+            <span class="status-dot" id="presence-dot" aria-hidden="true"></span>
+            <span class="presence-text" id="presence-text">Waiting for review</span>
+          </div>
+          <div class="group">
+            <span class="pill-tag" id="round-pill">Round 1</span>
+            <button class="rail-btn" id="btn-close-drawer" type="button" aria-label="Collapse agent chat" title="Collapse agent chat (\)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="15" y1="4" x2="15" y2="20" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="thread" id="thread" aria-live="polite"></div>
+
+        <div class="composer-dock">
+          <div class="status-banner" id="status-banner" role="status" aria-live="polite"></div>
+          <div class="composer-card" id="composer">
+            <div class="composer-top">
+              <input class="context-input" id="context-tag" type="text" aria-label="Current screen context" placeholder="Current screen" />
+              <div class="group">
+                <button class="btn btn-sm btn-ok" id="btn-verdict-ok" aria-pressed="false" type="button">✓ Approve</button>
+                <button class="btn btn-sm btn-danger" id="btn-verdict-reject" aria-pressed="false" type="button">✕ Reject</button>
+              </div>
+            </div>
+            <div class="draft-thumbs" id="draft-thumbs" hidden></div>
+            <textarea id="note-input" placeholder="Write a note or paste a screenshot (⌘V)…"></textarea>
+            <div class="composer-foot">
+              <div class="group">
+                <label class="btn btn-sm btn-ghost" for="file-input" title="Attach image">+ Image</label>
+                <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+                <button class="btn btn-sm btn-ghost" id="btn-copy-md" type="button" title="Copy review Markdown">Copy MD</button>
+              </div>
+              <div class="group">
+                <button class="btn btn-sm" id="btn-add-note" type="button" title="Queue this note and keep reviewing (⌘↵)">Queue <kbd class="kbd">⌘↵</kbd></button>
+                <button class="btn btn-sm btn-primary" id="btn-submit" type="button" title="Send review to agent (⌘⇧↵)"><span id="submit-label">↑ Send</span> <kbd class="kbd">⌘⇧↵</kbd></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <dialog class="lightbox" id="lightbox">
+    <div class="lightbox-bar">
+      <span id="lightbox-name" class="pill-tag"></span>
+      <button class="btn btn-sm" id="lightbox-close" type="button">Close</button>
+    </div>
+    <img id="lightbox-img" alt="Attached screenshot preview" />
+  </dialog>
+
+  <script>
+    const CONFIG = __PAYLOAD__;
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+    const PREFS_KEY = "ui-craft:prefs:v1";
+    function draftStorageKey(roundNum) {
+      return `ui-craft:draft:v1:${CONFIG.title || "default"}:r${roundNum}`;
+    }
+
+    function readJsonStorage(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeJsonStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {
+        // Ignore quota or storage restriction errors
+      }
+    }
+
+    function removeStorage(key) {
+      try { localStorage.removeItem(key); } catch (_) {}
+    }
+
+    const savedPrefs = readJsonStorage(PREFS_KEY) || {};
+    const savedDraft = readJsonStorage(draftStorageKey(Number(CONFIG.nextRound || 1))) || {};
+    const restoredDraftImages = Array.isArray(savedDraft.draftImages)
+      ? savedDraft.draftImages.filter(i => i && typeof i.dataUrl === "string")
+      : [];
+    const restoredDraftContext = (savedDraft.draftContext && typeof savedDraft.draftContext === "object"
+      && typeof savedDraft.draftContext.screenId === "string")
+      ? {
+          screenId: savedDraft.draftContext.screenId,
+          context: String(savedDraft.draftContext.context || savedDraft.draftContext.screenId),
+        }
+      : null;
+
+    const state = {
+      stopId: savedPrefs.stopId || null,
+      compareMode: savedPrefs.compareMode || "flip",
+      version: savedPrefs.version || "after",
+      viewport: Number(savedPrefs.viewport || 1280),
+      theme: savedPrefs.theme || "light",
+      scale: savedPrefs.scale || "1",
+      panelCollapsed: typeof savedPrefs.panelCollapsed === "boolean" ? savedPrefs.panelCollapsed : window.innerWidth <= 860,
+      verdicts: (savedDraft.verdicts && typeof savedDraft.verdicts === "object") ? savedDraft.verdicts : {},
+      draftImages: restoredDraftImages,
+      draftContext: restoredDraftContext,
+      pendingImageReads: 0,
+      notes: Array.isArray(savedDraft.notes) ? savedDraft.notes : [],
+      previousRounds: Array.isArray(CONFIG.previousRounds) ? CONFIG.previousRounds.slice() : [],
+      roundNumber: Number(CONFIG.nextRound || 1),
+      agentNote: CONFIG.agentNote || "",
+      submitting: false,
+      sentAndClosed: false,
+      storageWarningActive: false,
+      lastMarkdown: "",
+    };
+
+    const previewFrames = new Map();
+    const pendingImagePromises = new Set();
+    let frameSeq = 0;
+    let wrapperIframe = null;
+    let wrapperLastHash = "";
+    let wrapperCurrentContext = CONFIG.defaultTag || "prototype";
+
+    function persistPrefs() {
+      writeJsonStorage(PREFS_KEY, {
+        stopId: state.stopId,
+        compareMode: state.compareMode,
+        version: state.version,
+        viewport: state.viewport,
+        theme: state.theme,
+        scale: state.scale,
+        panelCollapsed: state.panelCollapsed,
+      });
+    }
+
+    function hasActiveDraft() {
+      const text = els.noteInput ? els.noteInput.value.trim() : "";
+      return Boolean(text || state.draftImages.length > 0 || state.pendingImageReads > 0);
+    }
+
+    async function waitForPendingImages() {
+      while (pendingImagePromises.size > 0) {
+        await Promise.allSettled(Array.from(pendingImagePromises));
+      }
+    }
+
+    function currentViewingContext() {
+      if (CONFIG.mode === "manifest" && state.stopId && byId[state.stopId]) {
+        const s = byId[state.stopId];
+        const fallback = `${s.label || s.id} · ${state.viewport}px · ${state.theme}`;
+        return {
+          screenId: state.stopId,
+          context: (els.contextTag && els.contextTag.value.trim()) || fallback,
+        };
+      }
+      const tag = hasActiveDraft()
+        ? wrapperCurrentContext
+        : ((els.contextTag && els.contextTag.value.trim()) || wrapperCurrentContext);
+      return { screenId: tag, context: tag };
+    }
+
+    function ensureDraftContext() {
+      if (!state.draftContext) {
+        state.draftContext = currentViewingContext();
+      }
+    }
+
+    function persistDraft() {
+      const key = draftStorageKey(state.roundNumber);
+      const draftText = els.noteInput ? els.noteInput.value : "";
+      const payload = {
+        verdicts: state.verdicts,
+        draftText,
+        draftContext: state.draftContext,
+        draftImages: state.draftImages,
+        notes: state.notes,
+      };
+      try {
+        localStorage.setItem(key, JSON.stringify(payload));
+        if (state.storageWarningActive) {
+          state.storageWarningActive = false;
+          clearStatus();
+        }
+      } catch (_) {
+        const fallbackSaved = (() => {
+          try {
+            localStorage.setItem(key, JSON.stringify({
+              verdicts: state.verdicts,
+              draftText,
+              draftContext: state.draftContext,
+              draftImages: [],
+              notes: state.notes.map(n => ({ ...n, attachments: [] })),
+            }));
+            return true;
+          } catch (__) {
+            return false;
+          }
+        })();
+        const hasAnyImages = state.draftImages.length > 0 || state.notes.some(n => (n.attachments || []).length > 0);
+        if (hasAnyImages || !fallbackSaved) {
+          state.storageWarningActive = true;
+          showStatus(
+            fallbackSaved
+              ? "Browser storage is full: draft text is saved, but screenshots will not survive a reload. Send soon to save them on disk."
+              : "Browser storage is unavailable: unsubmitted notes and screenshots will not survive a reload.",
+            "warn"
+          );
+        }
+      }
+    }
+
+    const els = {
+      title: document.getElementById("app-title"),
+      badge: document.getElementById("mode-badge"),
+      manifestControls: document.getElementById("manifest-controls"),
+      tourBar: document.getElementById("tour-bar"),
+      tourStops: document.getElementById("tour-stops"),
+      otherStates: document.getElementById("other-states"),
+      briefBox: document.getElementById("brief-box"),
+      briefTitle: document.getElementById("brief-title"),
+      briefList: document.getElementById("brief-list"),
+      focusPreset: document.getElementById("btn-focus-preset"),
+      stage: document.getElementById("stage"),
+      workspace: document.getElementById("workspace"),
+      presenceDot: document.getElementById("presence-dot"),
+      presenceText: document.getElementById("presence-text"),
+      roundPill: document.getElementById("round-pill"),
+      thread: document.getElementById("thread"),
+      contextTag: document.getElementById("context-tag"),
+      verdictOk: document.getElementById("btn-verdict-ok"),
+      verdictReject: document.getElementById("btn-verdict-reject"),
+      tourApprove: document.getElementById("btn-tour-approve"),
+      tourReject: document.getElementById("btn-tour-reject"),
+      toggleDrawer: document.getElementById("btn-toggle-drawer"),
+      toggleLabel: document.getElementById("toggle-label"),
+      railExpand: document.getElementById("btn-rail-expand"),
+      railCount: document.getElementById("rail-count"),
+      closeDrawer: document.getElementById("btn-close-drawer"),
+      drawerScrim: document.getElementById("drawer-scrim"),
+      composer: document.getElementById("composer"),
+      noteInput: document.getElementById("note-input"),
+      draftThumbs: document.getElementById("draft-thumbs"),
+      fileInput: document.getElementById("file-input"),
+      addNote: document.getElementById("btn-add-note"),
+      statusBanner: document.getElementById("status-banner"),
+      copyMd: document.getElementById("btn-copy-md"),
+      submit: document.getElementById("btn-submit"),
+      submitLabel: document.getElementById("submit-label"),
+      lightbox: document.getElementById("lightbox"),
+      lightboxImg: document.getElementById("lightbox-img"),
+      lightboxName: document.getElementById("lightbox-name"),
+      lightboxClose: document.getElementById("lightbox-close"),
+    };
+
+    els.title.textContent = CONFIG.title || "UI Craft Review";
+    els.badge.textContent = CONFIG.mode === "manifest" ? "Guided tour" : "Prototype wrapper";
+
+    let allStops = [];
+    let tourStops = [];
+    let otherStops = [];
+    const byId = {};
+
+    function formatLocalTime(isoOrLegacy) {
+      if (!isoOrLegacy) return "";
+      const normalized = isoOrLegacy.includes(" UTC")
+        ? isoOrLegacy.replace(" ", "T").replace(" UTC", "Z")
+        : isoOrLegacy;
+      const d = new Date(normalized);
+      if (Number.isNaN(d.getTime())) return isoOrLegacy;
+      try {
+        return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(d);
+      } catch (_) {
+        return isoOrLegacy;
+      }
+    }
+
+    function updatePresence() {
+      els.roundPill.textContent = `Round ${state.roundNumber}`;
+      if (state.sentAndClosed) {
+        els.presenceDot.className = "status-dot working";
+        els.presenceText.textContent = "Sent. Check the chat.";
+      } else if (CONFIG.waitMode) {
+        els.presenceDot.className = "status-dot";
+        els.presenceText.textContent = "Waiting for review";
+      } else {
+        els.presenceDot.className = "status-dot";
+        els.presenceText.textContent = "Ready";
+      }
+    }
+
+    function initManifest() {
+      const m = CONFIG.manifest;
+      tourStops = m.tour || [];
+      otherStops = m.otherStates || [];
+      allStops = [...tourStops, ...otherStops];
+      for (const s of allStops) byId[s.id] = s;
+      els.manifestControls.hidden = false;
+      els.tourBar.hidden = false;
+
+      if (otherStops.length > 0) {
+        els.otherStates.hidden = false;
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = `Other states (${otherStops.length}, auto-verified)`;
+        els.otherStates.append(placeholder);
+        for (const s of otherStops) {
+          const opt = document.createElement("option");
+          opt.value = s.id;
+          opt.textContent = s.label || s.id;
+          els.otherStates.append(opt);
+        }
+      }
+
+      if (allStops.length > 0) {
+        if (state.stopId && byId[state.stopId]) {
+          selectStop(state.stopId, false);
+        } else {
+          selectStop(allStops[0].id, true);
+        }
+      }
+    }
+
+    function selectStop(id, applyFocus = false) {
+      const stop = byId[id];
+      if (!stop) return;
+      state.stopId = id;
+      if (applyFocus) {
+        if (stop.focusViewport) state.viewport = Number(stop.focusViewport);
+        if (stop.focusTheme) state.theme = stop.focusTheme;
+      }
+      persistPrefs();
+      syncContextTag();
+      renderManifest();
+    }
+
+    function jumpToContext(screenId, contextText) {
+      if (CONFIG.mode !== "manifest") return;
+      const stop = byId[screenId] || allStops.find(s => contextText && contextText.startsWith(s.label || s.id));
+      if (!stop) return;
+      const vpMatch = (contextText || "").match(/\b(1280|1000|390)px\b/);
+      const themeMatch = (contextText || "").match(/\b(light|dark)\b/i);
+      if (vpMatch) state.viewport = Number(vpMatch[1]);
+      if (themeMatch) state.theme = themeMatch[1].toLowerCase();
+      selectStop(stop.id, false);
+    }
+
+    function syncContextTag() {
+      if (state.draftContext && hasActiveDraft()) {
+        els.contextTag.value = state.draftContext.context;
+      } else if (CONFIG.mode === "manifest" && state.stopId && byId[state.stopId]) {
+        const s = byId[state.stopId];
+        els.contextTag.value = `${s.label || s.id} · ${state.viewport}px · ${state.theme}`;
+      } else if (CONFIG.mode !== "manifest") {
+        els.contextTag.value = wrapperCurrentContext;
+      }
+      syncVerdictButtons();
+    }
+
+    function currentContextKey() {
+      if (CONFIG.mode === "manifest" && state.stopId) return state.stopId;
+      if (hasActiveDraft()) return wrapperCurrentContext;
+      return els.contextTag.value.trim() || wrapperCurrentContext;
+    }
+
+    function syncVerdictButtons() {
+      const current = state.verdicts[currentContextKey()] || "";
+      const approved = current === "approved";
+      const rejected = current === "rejected";
+      els.verdictOk.setAttribute("aria-pressed", String(approved));
+      els.tourApprove.setAttribute("aria-pressed", String(approved));
+      els.tourApprove.textContent = approved ? "✓ Approved" : "✓ Approve";
+      els.verdictOk.textContent = approved ? "✓ Approved" : "✓ Approve";
+      els.verdictReject.setAttribute("aria-pressed", String(rejected));
+      els.tourReject.setAttribute("aria-pressed", String(rejected));
+      els.tourReject.textContent = rejected ? "✕ Rejected" : "✕ Reject";
+      els.verdictReject.textContent = rejected ? "✕ Rejected" : "✕ Reject";
+    }
+
+    function findNextUnreviewedStopId(fromId) {
+      if (tourStops.length <= 1) return null;
+      const start = tourStops.findIndex(s => s.id === fromId);
+      if (start === -1) return null;
+      for (let offset = 1; offset < tourStops.length; offset++) {
+        const candidate = tourStops[(start + offset) % tourStops.length];
+        const hasNotes = state.notes.some(n => n.screenId === candidate.id);
+        if (!state.verdicts[candidate.id] && !hasNotes) return candidate.id;
+      }
+      return null;
+    }
+
+    function toggleCurrentVerdict(target) {
+      if (state.submitting || state.sentAndClosed) return;
+      const k = currentContextKey();
+      const turningOn = state.verdicts[k] !== target;
+      if (!turningOn) {
+        delete state.verdicts[k];
+      } else {
+        state.verdicts[k] = target;
+      }
+      persistDraft();
+      syncVerdictButtons();
+      renderThread(true);
+      if (CONFIG.mode === "manifest") renderTourChips();
+      updateSubmitLabel();
+
+      if (CONFIG.mode === "manifest" && target === "approved" && turningOn && !hasActiveDraft()) {
+        const nextId = findNextUnreviewedStopId(k);
+        if (nextId) {
+          setTimeout(() => {
+            if (state.stopId === k && !hasActiveDraft()) selectStop(nextId, true);
+          }, 180);
+        }
+      }
+    }
+
+    function setPanelExpanded(expanded) {
+      state.panelCollapsed = !expanded;
+      els.workspace.classList.toggle("panel-collapsed", !expanded);
+      els.toggleDrawer.setAttribute("aria-expanded", String(expanded));
+      persistPrefs();
+      if (CONFIG.mode === "manifest" && state.scale === "fit") {
+        setTimeout(renderManifest, 190);
+      }
+    }
+
+    function renderTourChips() {
+      els.tourStops.textContent = "";
+      tourStops.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const hasNotes = state.notes.some(n => n.screenId === s.id);
+        const v = state.verdicts[s.id];
+        const status = v === "rejected" ? "rejected" : hasNotes ? "changes" : v === "approved" ? "ok" : "waiting";
+        btn.className = "stop-chip"
+          + (status !== "waiting" ? ` state-${status}` : "")
+          + (s.id === state.stopId ? " active" : "");
+        const dot = document.createElement("span");
+        dot.className = "stop-dot" + (status !== "waiting" ? ` ${status}` : "");
+        const lbl = document.createElement("span");
+        lbl.textContent = `${idx + 1}. ${s.label || s.id}`;
+        btn.append(dot, lbl);
+        btn.addEventListener("click", () => selectStop(s.id, true));
+        els.tourStops.append(btn);
+      });
+      if (!els.otherStates.hidden) {
+        els.otherStates.value = otherStops.some(s => s.id === state.stopId) ? state.stopId : "";
+      }
+    }
+
+    function renderManifest() {
+      const stop = byId[state.stopId];
+      if (!stop) return;
+      renderTourChips();
+
+      document.getElementById("btn-flip").setAttribute("aria-pressed", String(state.compareMode === "flip"));
+      document.getElementById("btn-side").setAttribute("aria-pressed", String(state.compareMode === "side"));
+      document.getElementById("btn-before").setAttribute("aria-pressed", String(state.version === "before"));
+      document.getElementById("btn-after").setAttribute("aria-pressed", String(state.version === "after"));
+      document.querySelectorAll("[data-vp]").forEach(b => {
+        b.setAttribute("aria-pressed", String(Number(b.dataset.vp) === state.viewport));
+      });
+      document.getElementById("btn-theme").textContent = state.theme === "dark" ? "Dark" : "Light";
+      document.getElementById("btn-scale").textContent = state.scale === "fit" ? "Fit" : "100%";
+
+      const bullets = stop.whatChanged || [];
+      els.briefBox.classList.remove("hidden");
+      els.briefTitle.textContent = bullets.length > 0
+        ? `Changes: ${stop.label || stop.id}`
+        : (stop.label || stop.id);
+      els.briefList.textContent = "";
+      els.briefList.hidden = bullets.length === 0;
+      for (const item of bullets) {
+        const li = document.createElement("li");
+        li.textContent = item;
+        els.briefList.append(li);
+      }
+      if (stop.focusViewport || stop.focusTheme) {
+        const fv = stop.focusViewport || state.viewport;
+        const ft = stop.focusTheme || state.theme;
+        els.focusPreset.hidden = false;
+        els.focusPreset.textContent = `${fv}px · ${ft}`;
+        els.focusPreset.title = `Jump to focus view (${fv}px ${ft})`;
+        els.focusPreset.onclick = () => {
+          state.viewport = Number(fv);
+          state.theme = ft;
+          persistPrefs();
+          syncContextTag();
+          renderManifest();
+        };
+      } else {
+        els.focusPreset.hidden = true;
+      }
+
+      els.stage.classList.remove("full-bleed");
+      els.stage.textContent = "";
+      previewFrames.clear();
+      const versions = state.compareMode === "side" ? ["before", "after"] : [state.version];
+      const h = state.viewport <= 420 ? 844 : 800;
+      const avail = Math.max(320, (els.stage.clientWidth || 800) - 28 - (versions.length - 1) * 14);
+      const scale = state.scale === "fit" ? Math.min(1, avail / versions.length / state.viewport) : 1;
+
+      for (const v of versions) {
+        const html = v === "before" ? (stop.beforeHtml || stop.afterHtml || "") : (stop.afterHtml || "");
+        const pane = document.createElement("section");
+        pane.className = "pane";
+        const label = document.createElement("div");
+        label.className = "pane-label";
+        const leftTxt = document.createElement("span");
+        leftTxt.textContent = `${v === "before" ? "Before" : "After"} · ${state.viewport}px · ${state.theme}` + (scale < 1 ? ` · ${Math.round(scale * 100)}%` : "");
+        label.append(leftTxt);
+        if (state.compareMode === "flip") {
+          const hint = document.createElement("span");
+          hint.textContent = "Space to flip";
+          label.append(hint);
+        }
+
+        const box = document.createElement("div");
+        box.className = "frame-box";
+        box.style.width = `${Math.round(state.viewport * scale)}px`;
+        box.style.height = `${Math.round(h * scale)}px`;
+
+        const frameId = `f-${++frameSeq}-${Math.random().toString(36).slice(2, 8)}`;
+        const iframe = document.createElement("iframe");
+        iframe.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
+        iframe.width = state.viewport;
+        iframe.height = h;
+        iframe.scrolling = "no";
+        iframe.style.transform = `scale(${scale})`;
+        iframe.title = `${v} ${stop.label || stop.id}`;
+        iframe.srcdoc = injectPrototypeBridge(injectTheme(html, state.theme), frameId);
+        previewFrames.set(frameId, { iframe, box, minH: h, scale, lastH: h });
+
+        box.append(iframe);
+        pane.append(label, box);
+        els.stage.append(pane);
+      }
+    }
+
+    function injectTheme(html, theme) {
+      if (!html) return "<!doctype html><html><body><p style='padding:24px;font-family:sans-serif'>No preview available.</p></body></html>";
+      if (/data-theme\s*=/.test(html)) {
+        return html.replace(/data-theme\s*=\s*["'][^"']*["']/, `data-theme="${theme}"`);
+      }
+      if (/<html\b/i.test(html)) {
+        return html.replace(/<html\b/i, `<html data-theme="${theme}"`);
+      }
+      return `<!doctype html><html data-theme="${theme}"><body>${html}</body></html>`;
+    }
+
+    function injectPrototypeBridge(html, frameId) {
+      const targetOrigin = JSON.stringify(window.location.origin);
+      const idLiteral = JSON.stringify(frameId);
+      const bridge = "<script>(function(){"
+        + "var id=" + idLiteral + ",origin=" + targetOrigin + ";"
+        + "function send(){try{"
+        + "if(document.documentElement)document.documentElement.style.overflow='hidden';"
+        + "if(document.body)document.body.style.overflow='hidden';"
+        + "var h=document.body?document.body.scrollHeight:0;"
+        + "window.parent.postMessage({type:'ui-craft:resize',frameId:id,height:h},origin);"
+        + "}catch(_){}}"
+        + "window.addEventListener('load',function(){"
+        + "send();"
+        + "if(typeof ResizeObserver!=='undefined'&&document.body){new ResizeObserver(send).observe(document.body);}"
+        + "});"
+        + "if(document.readyState!=='loading')send();"
+        + "})();<" + "/script>";
+      if (/<\/body>/i.test(html)) {
+        return html.replace(/<\/body>/i, bridge + "</body>");
+      }
+      return html + bridge;
+    }
+
+    function initWrapper() {
+      els.stage.classList.add("full-bleed");
+      els.stage.textContent = "";
+      previewFrames.clear();
+      const pane = document.createElement("section");
+      pane.className = "pane full-bleed";
+      const box = document.createElement("div");
+      box.className = "frame-box";
+      const iframe = document.createElement("iframe");
+      let isCrossOrigin = false;
+      try {
+        isCrossOrigin = new URL(CONFIG.prototypeUrl, window.location.href).origin !== window.location.origin;
+      } catch (_) {}
+      iframe.setAttribute(
+        "sandbox",
+        isCrossOrigin
+          ? "allow-scripts allow-forms allow-popups allow-same-origin"
+          : "allow-scripts allow-forms allow-popups"
+      );
+      iframe.style.width = "100%";
+      iframe.style.height = "100%";
+      iframe.title = CONFIG.title || "Prototype";
+      iframe.src = CONFIG.prototypeUrl;
+      wrapperIframe = iframe;
+      box.append(iframe);
+      pane.append(box);
+      els.stage.append(pane);
+
+      wrapperCurrentContext = CONFIG.defaultTag || "prototype";
+      syncContextTag();
+    }
+
+    window.addEventListener("message", (e) => {
+      const data = e.data;
+      if (!data || typeof data !== "object") return;
+
+      if (data.type === "ui-craft:resize" && typeof data.frameId === "string") {
+        const entry = previewFrames.get(data.frameId);
+        if (!entry || e.source !== entry.iframe.contentWindow) return;
+        const rawH = Number(data.height);
+        if (!Number.isFinite(rawH) || rawH <= 0) return;
+        const docH = Math.min(12000, Math.max(entry.minH, Math.ceil(rawH)));
+        if (Math.abs(docH - entry.lastH) > 2) {
+          entry.lastH = docH;
+          entry.iframe.height = docH;
+          entry.box.style.height = `${Math.round(docH * entry.scale)}px`;
+        }
+        return;
+      }
+
+      if (data.type === "ui-craft:context" && CONFIG.mode === "wrapper" && wrapperIframe && e.source === wrapperIframe.contentWindow) {
+        if (typeof data.hash !== "string" || data.hash.length > 200) return;
+        const h = data.hash.startsWith("#") ? data.hash : `#${data.hash}`;
+        if (!h || h === wrapperLastHash) return;
+        wrapperLastHash = h;
+        const p = new URLSearchParams(h.slice(1));
+        const parts = [];
+        if (p.get("state")) parts.push(p.get("state"));
+        if (p.get("v")) parts.push(p.get("v"));
+        if (p.get("w")) parts.push(`${p.get("w")}px`);
+        if (p.get("t")) parts.push(p.get("t"));
+        wrapperCurrentContext = parts.length ? parts.join(" · ") : (h.slice(1) || CONFIG.defaultTag || "prototype");
+        syncContextTag();
+      }
+    });
+
+    function createDivider(label) {
+      const div = document.createElement("div");
+      div.className = "round-divider";
+      div.textContent = label;
+      return div;
+    }
+
+    function createAgentMsg(text, subtitle) {
+      const row = document.createElement("div");
+      row.className = "msg-agent";
+      const av = document.createElement("div");
+      av.className = "agent-avatar";
+      av.setAttribute("aria-hidden", "true");
+      av.textContent = "AI";
+      const wrap = document.createElement("div");
+      const meta = document.createElement("div");
+      meta.className = "agent-meta";
+      meta.textContent = subtitle || "UI Craft Agent";
+      const body = document.createElement("div");
+      body.className = "agent-body";
+      body.textContent = text;
+      wrap.append(meta, body);
+      row.append(av, wrap);
+      return row;
+    }
+
+    function createUserBubble(note, opts = {}) {
+      const bubble = document.createElement("article");
+      bubble.className = "msg-user" + (opts.draft ? " draft" : "");
+
+      const top = document.createElement("div");
+      top.className = "msg-top";
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "screen-pill";
+      pill.textContent = note.context || note.screenId || "Screen";
+      pill.title = "Jump to this screen";
+      pill.addEventListener("click", () => jumpToContext(note.screenId, note.context));
+      top.append(pill);
+
+      if (opts.draft) {
+        const right = document.createElement("div");
+        right.className = "group";
+        const badge = document.createElement("span");
+        badge.className = "draft-badge";
+        badge.textContent = "Queued";
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-sm btn-ghost";
+        del.textContent = "×";
+        del.setAttribute("aria-label", "Remove queued note");
+        del.addEventListener("click", opts.onRemove);
+        right.append(badge, del);
+        top.append(right);
+      }
+      bubble.append(top);
+
+      if (note.text) {
+        const txt = document.createElement("div");
+        txt.className = "msg-text";
+        txt.textContent = note.text;
+        bubble.append(txt);
+      }
+
+      const atts = note.attachments || [];
+      if (atts.length > 0) {
+        const thumbs = document.createElement("div");
+        thumbs.className = "msg-thumbs";
+        for (const att of atts) {
+          const src = att.previewUrl || att.dataUrl;
+          const wrap = document.createElement("div");
+          wrap.className = "thumb";
+          const img = document.createElement("img");
+          img.src = src;
+          img.alt = att.name || "Screenshot";
+          img.addEventListener("click", () => openLightbox({ name: att.name || "Screenshot", dataUrl: src }));
+          wrap.append(img);
+          thumbs.append(wrap);
+        }
+        bubble.append(thumbs);
+      }
+      return bubble;
+    }
+
+    function renderThread(scrollToBottom = true) {
+      updatePresence();
+      els.thread.textContent = "";
+
+      // Previous rounds in chronological order
+      for (const r of state.previousRounds) {
+        const timeStr = formatLocalTime(r.submittedAt);
+        els.thread.append(createDivider(timeStr ? `Round ${r.round} · ${timeStr}` : `Round ${r.round}`));
+        if (r.agentNote) {
+          els.thread.append(createAgentMsg(r.agentNote, `Agent · Round ${r.round}`));
+        }
+        const group = document.createElement("div");
+        group.className = "msg-user-group";
+
+        const verdicts = Object.entries(r.verdicts || {}).filter(([, v]) => v === "approved" || v === "rejected");
+        if (verdicts.length > 0) {
+          const vrow = document.createElement("div");
+          vrow.className = "verdict-row";
+          for (const [k, v] of verdicts) {
+            const chip = document.createElement("span");
+            chip.className = "verdict-chip" + (v === "rejected" ? " rejected" : "");
+            chip.textContent = `${v === "rejected" ? "✕" : "✓"} ${(byId[k] && byId[k].label) || k}`;
+            vrow.append(chip);
+          }
+          group.append(vrow);
+        }
+
+        for (const n of (r.notes || [])) {
+          group.append(createUserBubble(n));
+        }
+        if (group.childElementCount > 0) els.thread.append(group);
+      }
+
+      // Current active round (skip empty next-round block after --wait finishes)
+      if (!state.sentAndClosed) {
+        els.thread.append(createDivider(`Round ${state.roundNumber} · Now`));
+        const intro = state.agentNote || (
+          state.previousRounds.length > 0
+            ? `Round ${state.roundNumber} is up. Write what to change or paste screenshots with ⌘V.`
+            : "Ready to review. Paste screenshots with ⌘V or write a note below."
+        );
+        els.thread.append(createAgentMsg(intro, `Agent · Round ${state.roundNumber}`));
+
+        const currentVerdicts = Object.entries(state.verdicts).filter(([, v]) => v === "approved" || v === "rejected");
+        if (currentVerdicts.length > 0 || state.notes.length > 0) {
+          const group = document.createElement("div");
+          group.className = "msg-user-group";
+          if (currentVerdicts.length > 0) {
+            const vrow = document.createElement("div");
+            vrow.className = "verdict-row";
+            for (const [k, v] of currentVerdicts) {
+              const chip = document.createElement("span");
+              chip.className = "verdict-chip" + (v === "rejected" ? " rejected" : "");
+              chip.textContent = `${v === "rejected" ? "✕" : "✓"} ${(byId[k] && byId[k].label) || k}`;
+              vrow.append(chip);
+            }
+            group.append(vrow);
+          }
+          state.notes.forEach((n, idx) => {
+            group.append(createUserBubble(n, {
+              draft: true,
+              onRemove: () => {
+                if (state.submitting || state.sentAndClosed) return;
+                state.notes.splice(idx, 1);
+                persistDraft();
+                renderThread(false);
+                if (CONFIG.mode === "manifest") renderTourChips();
+                updateSubmitLabel();
+              },
+            }));
+          });
+          els.thread.append(group);
+        }
+      }
+
+      if (scrollToBottom) {
+        els.thread.scrollTop = els.thread.scrollHeight;
+      }
+    }
+
+    function setComposerLocked(locked) {
+      const disabled = Boolean(locked);
+      els.noteInput.disabled = disabled;
+      els.contextTag.disabled = disabled;
+      els.fileInput.disabled = disabled;
+      els.addNote.disabled = disabled;
+      els.verdictOk.disabled = disabled;
+      els.verdictReject.disabled = disabled;
+      els.tourApprove.disabled = disabled;
+      els.tourReject.disabled = disabled;
+      els.submit.disabled = disabled || state.sentAndClosed;
+    }
+    function showStatus(msg, kind) {
+      els.statusBanner.textContent = msg;
+      els.statusBanner.className = `status-banner visible ${kind}`;
+    }
+
+    function clearStatus() {
+      els.statusBanner.className = "status-banner";
+      els.statusBanner.textContent = "";
+    }
+
+    function addImageFiles(files) {
+      if (state.submitting || state.sentAndClosed) return Promise.resolve();
+      clearStatus();
+      const validFiles = [];
+      for (const file of files) {
+        if (!ALLOWED_TYPES.has(file.type)) {
+          showStatus(`Unsupported image type: ${file.type || file.name}. Use PNG, JPEG, WebP, or GIF.`, "err");
+          continue;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          showStatus(`Image "${file.name}" exceeds 10 MB limit.`, "err");
+          continue;
+        }
+        validFiles.push(file);
+      }
+      if (validFiles.length === 0) return Promise.resolve();
+
+      ensureDraftContext();
+      state.pendingImageReads += validFiles.length;
+      updateSubmitLabel();
+
+      let job;
+      job = (async () => {
+        try {
+          for (const file of validFiles) {
+            try {
+              const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result));
+                reader.onerror = () => reject(new Error("Failed to read image"));
+                reader.readAsDataURL(file);
+              });
+              const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+              const name = file.name && file.name !== "image.png"
+                ? file.name
+                : `screenshot-${state.draftImages.length + 1}.${ext}`;
+              state.draftImages.push({ name, type: file.type, dataUrl });
+            } catch (err) {
+              showStatus(`Failed to read image "${file.name || "screenshot"}": ${err.message}`, "err");
+            } finally {
+              state.pendingImageReads = Math.max(0, state.pendingImageReads - 1);
+            }
+          }
+        } finally {
+          pendingImagePromises.delete(job);
+          if (!hasActiveDraft()) {
+            state.draftContext = null;
+            syncContextTag();
+          }
+          persistDraft();
+          renderDraftThumbs();
+          updateSubmitLabel();
+        }
+      })();
+
+      pendingImagePromises.add(job);
+      return job;
+    }
+
+    function openLightbox(img) {
+      els.lightboxImg.src = img.dataUrl;
+      els.lightboxName.textContent = img.name;
+      els.lightbox.showModal();
+    }
+
+    function renderDraftThumbs() {
+      els.draftThumbs.textContent = "";
+      els.draftThumbs.hidden = state.draftImages.length === 0;
+      state.draftImages.forEach((img, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = "thumb";
+        const image = document.createElement("img");
+        image.src = img.dataUrl;
+        image.alt = img.name;
+        image.addEventListener("click", () => openLightbox(img));
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "thumb-del";
+        del.textContent = "×";
+        del.setAttribute("aria-label", `Remove ${img.name}`);
+        del.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (state.submitting || state.sentAndClosed) return;
+          state.draftImages.splice(idx, 1);
+          if (!hasActiveDraft()) {
+            state.draftContext = null;
+            syncContextTag();
+          }
+          persistDraft();
+          renderDraftThumbs();
+          updateSubmitLabel();
+        });
+        wrap.append(image, del);
+        els.draftThumbs.append(wrap);
+      });
+    }
+
+    function commitDraftNote(allowDuringSubmit = false) {
+      if ((!allowDuringSubmit && state.submitting) || state.sentAndClosed) return false;
+      if (state.pendingImageReads > 0) return false;
+      const text = els.noteInput.value.trim();
+      const images = state.draftImages.slice();
+      if (!text && images.length === 0) return false;
+      const ctx = state.draftContext || currentViewingContext();
+      const key = ctx.screenId;
+      state.notes.push({
+        id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        screenId: key,
+        context: ctx.context || els.contextTag.value.trim() || key,
+        verdict: state.verdicts[key] || "",
+        text,
+        attachments: images,
+      });
+      els.noteInput.value = "";
+      state.draftImages = [];
+      state.draftContext = null;
+      syncContextTag();
+      persistDraft();
+      renderDraftThumbs();
+      renderThread(true);
+      if (CONFIG.mode === "manifest") renderTourChips();
+      updateSubmitLabel();
+      return true;
+    }
+
+    let pendingQueuePromise = null;
+    function queueDraftNote(showEmptyError = false) {
+      if (state.submitting || state.sentAndClosed) return Promise.resolve(false);
+      if (pendingImagePromises.size === 0) {
+        const ok = commitDraftNote();
+        if (!ok && showEmptyError) {
+          showStatus("Write a note or attach an image first.", "err");
+        }
+        return Promise.resolve(ok);
+      }
+      if (pendingQueuePromise) return pendingQueuePromise;
+      pendingQueuePromise = waitForPendingImages().then(() => {
+        pendingQueuePromise = null;
+        if (state.submitting || state.sentAndClosed) return false;
+        const ok = commitDraftNote();
+        if (!ok && showEmptyError) {
+          showStatus("Write a note or attach an image first.", "err");
+        }
+        return ok;
+      });
+      return pendingQueuePromise;
+    }
+
+    function updateSubmitLabel() {
+      const extraNote = (els.noteInput.value.trim() || state.draftImages.length > 0 || state.pendingImageReads > 0) ? 1 : 0;
+      const totalNotes = state.notes.length + extraNote;
+      const totalImages = state.notes.reduce((sum, n) => sum + n.attachments.length, 0) + state.draftImages.length + state.pendingImageReads;
+      const verdictsCount = Object.keys(state.verdicts).length;
+      const badgeParts = [];
+      if (totalNotes > 0) badgeParts.push(`${totalNotes}`);
+      if (totalImages > 0) badgeParts.push(`${totalImages} img`);
+      els.toggleLabel.textContent = badgeParts.length ? `Agent (${badgeParts.join(" · ")})` : "Agent";
+      els.railCount.textContent = String(totalNotes);
+      els.railCount.classList.toggle("empty", totalNotes === 0);
+
+      if (state.sentAndClosed) {
+        els.submit.disabled = true;
+        els.submitLabel.textContent = "Sent ✓";
+        return;
+      }
+      if (totalNotes === 0 && verdictsCount === 0) {
+        els.submitLabel.textContent = "↑ Send";
+      } else {
+        const parts = [];
+        if (totalNotes > 0) parts.push(`${totalNotes}`);
+        if (totalImages > 0) parts.push(`${totalImages} img`);
+        if (totalNotes === 0 && verdictsCount > 0) parts.push(`${verdictsCount} ✓`);
+        els.submitLabel.textContent = `↑ Send (${parts.join(" · ")})`;
+      }
+    }
+
+    function buildClientMarkdown() {
+      const lines = [`# UI Review: ${CONFIG.title || "Prototype"}`, ""];
+      const verdictEntries = Object.entries(state.verdicts);
+      if (verdictEntries.length > 0) {
+        lines.push("## Screen verdicts", "");
+        const labels = { approved: "Approved", rejected: "Rejected", "needs-changes": "Needs changes" };
+        for (const [k, v] of verdictEntries) {
+          const label = (byId[k] && byId[k].label) || k;
+          lines.push(`- **${label}**: ${labels[v] || v}`);
+        }
+        lines.push("");
+      }
+      if (state.notes.length > 0) {
+        lines.push("## Notes", "");
+        state.notes.forEach((n, i) => {
+          lines.push(`### ${i + 1}. ${n.context}`);
+          if (n.text) lines.push(n.text);
+          if (n.attachments.length > 0) {
+            lines.push(`*(${n.attachments.length} image(s) attached. Send to save them on disk.)*`);
+          }
+          lines.push("");
+        });
+      }
+      return lines.join("\n").trim() + "\n";
+    }
+
+    async function submitReview() {
+      if (state.submitting || state.sentAndClosed) return;
+      state.submitting = true;
+      setComposerLocked(true);
+      els.submitLabel.textContent = "Sending…";
+      clearStatus();
+      try {
+        await waitForPendingImages();
+        commitDraftNote(true);
+        if (state.notes.length === 0 && Object.keys(state.verdicts).length === 0) {
+          showStatus("Add a note, screenshot, or approval first.", "err");
+          return;
+        }
+        const submittedNoteIds = new Set(state.notes.map(n => n.id));
+        const submittedVerdicts = { ...state.verdicts };
+        const submittedNotes = state.notes.map(n => ({
+          screenId: n.screenId,
+          context: n.context,
+          verdict: n.verdict,
+          text: n.text,
+          attachments: n.attachments.map(a => ({ name: a.name, dataUrl: a.dataUrl })),
+        }));
+        const res = await fetch("/api/review", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Review-Token": CONFIG.token,
+          },
+          body: JSON.stringify({
+            title: CONFIG.title || "Prototype",
+            verdicts: submittedVerdicts,
+            notes: submittedNotes,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        state.lastMarkdown = data.markdown || "";
+        const imgCount = (data.attachments || []).length;
+        const submittedRound = data.round || state.roundNumber;
+        if (data.roundSummary) {
+          state.previousRounds.push(data.roundSummary);
+        }
+        const prevDraftKey = draftStorageKey(state.roundNumber);
+        if (CONFIG.waitMode) {
+          state.roundNumber = submittedRound;
+          state.sentAndClosed = true;
+        } else {
+          state.roundNumber = submittedRound + 1;
+        }
+        state.agentNote = "";
+        state.notes = state.notes.filter(n => !submittedNoteIds.has(n.id));
+        for (const [k, v] of Object.entries(submittedVerdicts)) {
+          if (state.verdicts[k] === v) delete state.verdicts[k];
+        }
+        state.storageWarningActive = false;
+        removeStorage(prevDraftKey);
+        if (state.notes.length > 0 || Object.keys(state.verdicts).length > 0 || hasActiveDraft()) {
+          persistDraft();
+        }
+        renderDraftThumbs();
+        syncContextTag();
+        if (CONFIG.mode === "manifest") renderTourChips();
+
+        renderThread(true);
+        const imgSuffix = imgCount > 0 ? ` (${imgCount} img)` : "";
+        const doneMsg = CONFIG.waitMode
+          ? `Sent Round ${submittedRound}${imgSuffix}. Check the chat.`
+          : `Sent Round ${submittedRound}${imgSuffix}. Ready for Round ${state.roundNumber}.`;
+        showStatus(doneMsg, "ok");
+      } catch (err) {
+        showStatus(`Failed to send review: ${err.message}`, "err");
+      } finally {
+        state.submitting = false;
+        setComposerLocked(state.sentAndClosed);
+        updateSubmitLabel();
+      }
+    }
+
+    // Events
+    els.verdictOk.addEventListener("click", () => toggleCurrentVerdict("approved"));
+    els.tourApprove.addEventListener("click", () => toggleCurrentVerdict("approved"));
+    els.verdictReject.addEventListener("click", () => toggleCurrentVerdict("rejected"));
+    els.tourReject.addEventListener("click", () => toggleCurrentVerdict("rejected"));
+
+    els.toggleDrawer.addEventListener("click", () => {
+      setPanelExpanded(els.workspace.classList.contains("panel-collapsed"));
+    });
+    els.railExpand.addEventListener("click", () => setPanelExpanded(true));
+    els.closeDrawer.addEventListener("click", () => setPanelExpanded(false));
+    els.drawerScrim.addEventListener("click", () => setPanelExpanded(false));
+
+    els.addNote.addEventListener("click", () => {
+      queueDraftNote(true);
+    });
+
+    els.contextTag.addEventListener("input", () => {
+      if (state.submitting || state.sentAndClosed) return;
+      if (hasActiveDraft()) {
+        ensureDraftContext();
+        state.draftContext.context = els.contextTag.value.trim() || state.draftContext.screenId;
+        persistDraft();
+      } else if (CONFIG.mode !== "manifest") {
+        wrapperCurrentContext = els.contextTag.value.trim() || CONFIG.defaultTag || "prototype";
+      }
+      syncVerdictButtons();
+    });
+
+    els.noteInput.addEventListener("input", () => {
+      if (state.submitting || state.sentAndClosed) return;
+      if (hasActiveDraft()) {
+        ensureDraftContext();
+      } else {
+        state.draftContext = null;
+        syncContextTag();
+      }
+      persistDraft();
+      updateSubmitLabel();
+    });
+    els.noteInput.addEventListener("keydown", (e) => {
+      if (state.submitting || state.sentAndClosed) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          submitReview();
+        } else {
+          queueDraftNote(false);
+        }
+      }
+    });
+
+    els.fileInput.addEventListener("change", () => {
+      if (state.submitting || state.sentAndClosed) {
+        els.fileInput.value = "";
+        return;
+      }
+      if (els.fileInput.files && els.fileInput.files.length > 0) {
+        addImageFiles(Array.from(els.fileInput.files));
+        els.fileInput.value = "";
+      }
+    });
+
+    function handlePasteEvent(e) {
+      if (state.submitting || state.sentAndClosed) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      const images = [];
+      for (const item of items) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) images.push(f);
+        }
+      }
+      if (images.length > 0) {
+        e.preventDefault();
+        setPanelExpanded(true);
+        addImageFiles(images);
+        els.noteInput.focus();
+      }
+    }
+    document.addEventListener("paste", handlePasteEvent);
+
+    els.composer.addEventListener("dragover", (e) => {
+      if (state.submitting || state.sentAndClosed) return;
+      e.preventDefault();
+      els.composer.classList.add("drag-over");
+    });
+    els.composer.addEventListener("dragleave", () => els.composer.classList.remove("drag-over"));
+    els.composer.addEventListener("drop", (e) => {
+      e.preventDefault();
+      els.composer.classList.remove("drag-over");
+      if (state.submitting || state.sentAndClosed) return;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        addImageFiles(Array.from(e.dataTransfer.files));
+      }
+    });
+
+    els.submit.addEventListener("click", submitReview);
+
+    els.copyMd.addEventListener("click", async () => {
+      if (!state.submitting && !state.sentAndClosed) {
+        await waitForPendingImages();
+        commitDraftNote();
+      }
+      const md = state.lastMarkdown || buildClientMarkdown();
+      try {
+        await navigator.clipboard.writeText(md);
+        showStatus("Copied to clipboard.", "ok");
+      } catch (_) {
+        showStatus("Couldn't copy to clipboard. Click Send to save review.md.", "err");
+      }
+    });
+
+    els.lightboxClose.addEventListener("click", () => els.lightbox.close());
+    els.lightbox.addEventListener("click", (e) => {
+      if (e.target === els.lightbox) els.lightbox.close();
+    });
+
+    document.getElementById("btn-flip").addEventListener("click", () => {
+      state.compareMode = "flip";
+      persistPrefs();
+      renderManifest();
+    });
+    document.getElementById("btn-side").addEventListener("click", () => {
+      state.compareMode = "side";
+      state.scale = "fit";
+      persistPrefs();
+      renderManifest();
+    });
+    document.getElementById("btn-before").addEventListener("click", () => {
+      state.compareMode = "flip";
+      state.version = "before";
+      persistPrefs();
+      renderManifest();
+    });
+    document.getElementById("btn-after").addEventListener("click", () => {
+      state.compareMode = "flip";
+      state.version = "after";
+      persistPrefs();
+      renderManifest();
+    });
+    document.querySelectorAll("[data-vp]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.viewport = Number(btn.dataset.vp);
+        persistPrefs();
+        syncContextTag();
+        renderManifest();
+      });
+    });
+    document.getElementById("btn-theme").addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      persistPrefs();
+      syncContextTag();
+      renderManifest();
+    });
+    document.getElementById("btn-scale").addEventListener("click", () => {
+      state.scale = state.scale === "fit" ? "1" : "fit";
+      persistPrefs();
+      renderManifest();
+    });
+    document.getElementById("btn-prev").addEventListener("click", () => {
+      const list = tourStops.length ? tourStops : allStops;
+      const idx = list.findIndex(s => s.id === state.stopId);
+      const next = list[(idx - 1 + list.length) % list.length];
+      if (next) selectStop(next.id, true);
+    });
+    document.getElementById("btn-next").addEventListener("click", () => {
+      const list = tourStops.length ? tourStops : allStops;
+      const idx = list.findIndex(s => s.id === state.stopId);
+      const next = list[(idx + 1) % list.length];
+      if (next) selectStop(next.id, true);
+    });
+    els.otherStates.addEventListener("change", () => {
+      if (els.otherStates.value) selectStop(els.otherStates.value, true);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === "Enter") {
+        e.preventDefault();
+        submitReview();
+        return;
+      }
+      if (e.key === "Escape" && window.innerWidth <= 860 && !els.workspace.classList.contains("panel-collapsed") && !els.lightbox.open) {
+        setPanelExpanded(false);
+        return;
+      }
+      const tag = e.target && e.target.tagName;
+      if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "\\") {
+        e.preventDefault();
+        setPanelExpanded(els.workspace.classList.contains("panel-collapsed"));
+        return;
+      }
+      if (CONFIG.mode !== "manifest") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        state.compareMode = "flip";
+        state.version = state.version === "after" ? "before" : "after";
+        persistPrefs();
+        renderManifest();
+      } else if (e.key === "[") {
+        document.getElementById("btn-prev").click();
+      } else if (e.key === "]") {
+        document.getElementById("btn-next").click();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (CONFIG.mode === "manifest" && state.scale === "fit") renderManifest();
+    });
+
+    if (savedDraft.draftText) els.noteInput.value = savedDraft.draftText;
+    els.workspace.classList.toggle("panel-collapsed", state.panelCollapsed);
+    els.toggleDrawer.setAttribute("aria-expanded", String(!state.panelCollapsed));
+    if (CONFIG.mode === "manifest") {
+      initManifest();
+    } else {
+      initWrapper();
+    }
+    if (hasActiveDraft() && !state.draftContext) {
+      state.draftContext = currentViewingContext();
+    }
+    renderDraftThumbs();
+    renderThread(true);
+    updateSubmitLabel();
+  </script>
+</body>
+</html>

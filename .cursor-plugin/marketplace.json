@@ -8,7 +8,7 @@
     {
       "name": "workflow",
       "source": "./",
-      "description": "Product strategy, brand design, repo setup, review, commits, handoff pickup, container images, and PostgreSQL research.",
+      "description": "Product strategy, brand and UI craft, repo setup, review, commits, handoff pickup, container images, and PostgreSQL research.",
       "skills": [
         "./skills/brand-craft",
         "./skills/codex-review",
@@ -17,7 +17,8 @@
         "./skills/pg-researcher",
         "./skills/pickup",
         "./skills/product-vision",
-        "./skills/setup-repo"
+        "./skills/setup-repo",
+        "./skills/ui-craft"
       ],
       "version": "0.1.0",
       "repository": "https://github.com/momoi-labs/skills"
