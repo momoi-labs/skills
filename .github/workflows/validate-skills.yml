@@ -20,6 +20,7 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - run: python3 -m unittest discover -s skills/brand-craft/tests -v
       - run: python3 -m unittest discover -s skills/video-study/tests -v
+      - run: python3 -m unittest discover -s skills/ui-craft/tests -v
 
   snyk-agent-scan:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository

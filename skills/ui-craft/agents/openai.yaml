@@ -1,0 +1,6 @@
+interface:
+  display_name: "UI Craft"
+  short_description: "Route UI review, redesign, prototyping, diagrams, copy cleanup, and web modernization across impeccable, web-design-guidelines, modern-web-guidance, humanizer, diagram-design, and greenfield-only frontend-design"
+  default_prompt: "Use $ui-craft to review this interface and propose or build an improved version."
+policy:
+  allow_implicit_invocation: true
