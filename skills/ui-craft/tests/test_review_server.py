@@ -2,6 +2,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -988,6 +989,783 @@ vm.runInContext(code, ctx);
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
         self.assertIn("DELAYED_FETCH_OK", proc.stdout)
+
+    def test_prior_round_approvals_carry_over_and_respect_notes_and_clears(self):
+        proto = self.root / "index.html"
+        proto.write_text("<html><body>Carryover</body></html>", encoding="utf-8")
+        out_dir = self.root / "out"
+
+        server1, url1, _ = self.start_server(["--prototype", str(proto), "--out-dir", str(out_dir)])
+        with post_json(
+            url1 + "api/review",
+            {
+                "title": "Carryover",
+                "verdicts": {
+                    "screen-a": "approved",
+                    "screen-b": "approved",
+                    "screen-d": "approved",
+                },
+                "notes": [
+                    {"screenId": "screen-c", "context": "Screen C", "text": "Fix spacing", "attachments": []},
+                    {"screenId": "screen-d", "context": "Screen D", "text": "Typo in title", "attachments": []},
+                ],
+            },
+            {"X-Review-Token": server1.token},
+        ) as resp:
+            self.assertEqual(resp.status, 200)
+
+        rounds_after_r1 = MOD.load_previous_rounds(out_dir)
+        self.assertEqual(MOD.compute_prior_approvals(rounds_after_r1), {"screen-a": 1, "screen-b": 1})
+
+        server2, url2, _ = self.start_server(["--prototype", str(proto), "--out-dir", str(out_dir)])
+        with post_json(
+            url2 + "api/review",
+            {
+                "title": "Carryover",
+                "verdicts": {"screen-c": "approved"},
+                "clearedPriorApprovals": ["screen-b"],
+                "notes": [],
+            },
+            {"X-Review-Token": server2.token},
+        ) as resp:
+            self.assertEqual(resp.status, 200)
+            r2 = json.loads(resp.read().decode("utf-8"))
+
+        md2 = Path(r2["reviewPath"]).read_text(encoding="utf-8")
+        self.assertIn("- **screen-c**: Approved", md2)
+        self.assertIn("- **screen-a**: Approved (Round 1)", md2)
+        self.assertIn("- **screen-b**: Approval cleared", md2)
+        self.assertNotIn("**screen-b**: Approved", md2)
+        self.assertNotIn("screen-d", md2)
+
+        rounds_after_r2 = MOD.load_previous_rounds(out_dir)
+        self.assertEqual(rounds_after_r2[1]["clearedPriorApprovals"], ["screen-b"])
+        self.assertEqual(MOD.compute_prior_approvals(rounds_after_r2), {"screen-a": 1, "screen-c": 2})
+
+        # Clear-only submission (no notes, no verdicts) must succeed and remove prior approval
+        server3, url3, _ = self.start_server(["--prototype", str(proto), "--out-dir", str(out_dir)])
+        with post_json(
+            url3 + "api/review",
+            {
+                "title": "Carryover",
+                "verdicts": {},
+                "clearedPriorApprovals": ["screen-a"],
+                "notes": [],
+            },
+            {"X-Review-Token": server3.token},
+        ) as resp:
+            self.assertEqual(resp.status, 200)
+            r3 = json.loads(resp.read().decode("utf-8"))
+
+        md3 = Path(r3["reviewPath"]).read_text(encoding="utf-8")
+        self.assertIn("- **screen-c**: Approved (Round 2)", md3)
+        self.assertIn("- **screen-a**: Approval cleared", md3)
+        self.assertNotIn("**screen-a**: Approved", md3)
+        self.assertEqual(MOD.compute_prior_approvals(MOD.load_previous_rounds(out_dir)), {"screen-c": 2})
+
+    def test_approvals_update_panel_counters_and_persist_across_rounds_in_ui(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not available")
+        template = (SCRIPT_PATH.parents[1] / "references" / "review-shell.html").read_text(encoding="utf-8")
+        match = re.search(r"<script>(.*)</script>", template, re.S)
+        self.assertIsNotNone(match)
+        script_body = match.group(1)
+
+        harness = r"""
+const vm = require("vm");
+const scriptSrc = process.argv[1];
+
+function runWithConfig(config) {
+  function makeClassList() {
+    const set = new Set();
+    return {
+      add: (...c) => c.forEach(x => set.add(x)),
+      remove: (...c) => c.forEach(x => set.delete(x)),
+      toggle: (c, force) => {
+        if (force === undefined) { if (set.has(c)) set.delete(c); else set.add(c); }
+        else if (force) set.add(c); else set.delete(c);
+      },
+      contains: (c) => set.has(c),
+    };
+  }
+
+  function makeEl(tag, id = "") {
+    const listeners = new Map();
+    const attrs = new Map();
+    const children = [];
+    let _text = "";
+    let _className = "";
+    return {
+      tagName: tag.toUpperCase(),
+      id,
+      value: "",
+      title: "",
+      hidden: false,
+      disabled: false,
+      style: {},
+      dataset: {},
+      classList: makeClassList(),
+      children,
+      contentWindow: tag === "iframe" ? { isFrameWin: true } : null,
+      get className() { return _className; },
+      set className(v) { _className = String(v); },
+      get textContent() { return _text; },
+      set textContent(v) {
+        _text = String(v);
+        if (_text === "") children.length = 0;
+      },
+      get childElementCount() { return children.length; },
+      append(...nodes) { children.push(...nodes); },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, evt = {}) {
+        for (const fn of (listeners.get(type) || [])) fn(evt);
+      },
+      click() { this.dispatch("click", { stopPropagation() {} }); },
+      focus() {},
+      showModal() {},
+      close() {},
+    };
+  }
+
+  const byId = new Map();
+  const storage = new Map();
+  const fetchCalls = [];
+  const ids = [
+    "app-title", "mode-badge", "manifest-controls", "tour-bar", "tour-stops",
+    "other-states", "brief-box", "brief-title", "brief-list", "btn-focus-preset",
+    "stage", "workspace", "presence-dot", "presence-text", "round-pill", "thread",
+    "context-tag", "btn-verdict-ok", "btn-verdict-reject", "btn-tour-approve",
+    "btn-tour-reject", "btn-toggle-drawer", "toggle-label", "btn-rail-expand",
+    "rail-count", "btn-close-drawer", "drawer-scrim", "composer", "note-input",
+    "draft-thumbs", "file-input", "btn-add-note", "status-banner", "btn-copy-md",
+    "btn-submit", "submit-label", "lightbox", "lightbox-img", "lightbox-name",
+    "lightbox-close", "btn-flip", "btn-side", "btn-before", "btn-after",
+    "btn-theme", "btn-scale", "btn-prev", "btn-next",
+  ];
+  for (const id of ids) byId.set(id, makeEl("div", id));
+
+  const sandbox = {
+    console,
+    URL,
+    URLSearchParams,
+    Intl,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    fetch: async (url, init) => {
+      const body = JSON.parse(init.body);
+      fetchCalls.push(body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          round: config.nextRound || 1,
+          attachments: [],
+          markdown: "# ok",
+          roundSummary: {
+            round: config.nextRound || 1,
+            verdicts: body.verdicts,
+            clearedPriorApprovals: body.clearedPriorApprovals || [],
+            notes: body.notes,
+          },
+        }),
+      };
+    },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    document: {
+      getElementById: (id) => byId.get(id) || null,
+      querySelectorAll: () => [],
+      createElement: (tag) => makeEl(tag),
+      addEventListener: () => {},
+    },
+    window: {
+      innerWidth: 1280,
+      location: { origin: "http://localhost:9999", href: "http://localhost:9999/" },
+      addEventListener: () => {},
+    },
+  };
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+  const code = scriptSrc.replace("__PAYLOAD__", JSON.stringify(config))
+    + "\n;globalThis.__TEST__ = { state, els, selectStop, toggleCurrentVerdict, submitReview, buildClientMarkdown };";
+  vm.runInContext(code, ctx);
+  return { ...sandbox.__TEST__, fetchCalls };
+}
+
+function findNodes(root, pred, out = []) {
+  if (pred(root)) out.push(root);
+  for (const child of (root.children || [])) findNodes(child, pred, out);
+  return out;
+}
+
+(async () => {
+  const manifest = {
+    title: "History Test",
+    tour: [
+      { id: "screen-a", label: "Screen A", afterHtml: "<html><body>A</body></html>" },
+      { id: "screen-b", label: "Screen B", afterHtml: "<html><body>B</body></html>" },
+      { id: "screen-c", label: "Screen C", afterHtml: "<html><body>C</body></html>" },
+    ],
+    otherStates: [],
+  };
+
+  // Round 1: approve A and B -> counters and thread reflect approvals
+  const r1 = runWithConfig({
+    mode: "manifest",
+    title: "History Test",
+    token: "tok",
+    waitMode: true,
+    previousRounds: [],
+    nextRound: 1,
+    agentNote: "",
+    manifest,
+  });
+
+  r1.toggleCurrentVerdict("approved");
+  r1.selectStop("screen-b", false);
+  r1.toggleCurrentVerdict("approved");
+  r1.selectStop("screen-c", false);
+
+  if (r1.els.railCount.textContent !== "2" || r1.els.railCount.classList.contains("empty")) {
+    throw new Error("Expected railCount=2 after 2 approvals, got " + r1.els.railCount.textContent);
+  }
+  if (r1.els.toggleLabel.textContent !== "Agent (2 ✓)") {
+    throw new Error("Expected Agent (2 ✓), got " + r1.els.toggleLabel.textContent);
+  }
+  if (r1.els.submitLabel.textContent !== "↑ Send (2 ✓)") {
+    throw new Error("Expected ↑ Send (2 ✓), got " + r1.els.submitLabel.textContent);
+  }
+
+  // Clicking a verdict chip in the thread jumps back to Screen A
+  const chips = findNodes(r1.els.thread, n => n.className && n.className.includes("verdict-chip"));
+  if (chips.length !== 2) throw new Error("Expected 2 verdict chips in thread, got " + chips.length);
+  chips[0].click();
+  if (r1.state.stopId !== "screen-a") throw new Error("Clicking verdict chip did not jump to screen-a");
+
+  // Add a note on Screen C -> rail count becomes 3
+  r1.selectStop("screen-c", false);
+  r1.els.noteInput.value = "Fix button alignment";
+  r1.els.noteInput.dispatch("input");
+  if (r1.els.railCount.textContent !== "3") {
+    throw new Error("Expected railCount=3 with 2 approvals + 1 note, got " + r1.els.railCount.textContent);
+  }
+  if (r1.els.toggleLabel.textContent !== "Agent (1 · 2 ✓)") {
+    throw new Error("Expected Agent (1 · 2 ✓), got " + r1.els.toggleLabel.textContent);
+  }
+
+  // Submit Round 1 in --wait mode -> approved tour chips stay green
+  await r1.submitReview();
+  const tourChipsAfterSubmit = r1.els.tourStops.children;
+  if (!tourChipsAfterSubmit[0].className.includes("state-ok") || !tourChipsAfterSubmit[1].className.includes("state-ok")) {
+    throw new Error("Approved tour chips lost state-ok after submit");
+  }
+
+  // Round 2: starts on first unreviewed stop (screen-c) while screen-a & screen-b stay approved
+  const r2 = runWithConfig({
+    mode: "manifest",
+    title: "History Test",
+    token: "tok",
+    waitMode: false,
+    previousRounds: [{
+      round: 1,
+      roundId: "round-01",
+      submittedAt: "2027-01-02T00:00:00Z",
+      agentNote: "Round 1",
+      verdicts: { "screen-a": "approved", "screen-b": "approved" },
+      clearedPriorApprovals: [],
+      notes: [{ index: 1, screenId: "screen-c", context: "Screen C", text: "Fix alignment", attachments: [] }],
+    }],
+    nextRound: 2,
+    agentNote: "Fixed alignment",
+    manifest,
+  });
+
+  if (r2.state.stopId !== "screen-c") {
+    throw new Error("Expected Round 2 to focus first unreviewed stop screen-c, got " + r2.state.stopId);
+  }
+  if (!r2.els.tourStops.children[0].className.includes("state-ok")
+      || r2.els.tourStops.children[0].title !== "Approved in Round 1") {
+    throw new Error("Expected screen-a to stay green with Round 1 title");
+  }
+  if (r2.els.tourStops.children[2].className.includes("state-ok")) {
+    throw new Error("Expected screen-c to remain unreviewed in Round 2");
+  }
+
+  // Selecting screen-a shows Approved (R1); clicking it clears the carried-over approval
+  r2.selectStop("screen-a", false);
+  if (r2.els.tourApprove.textContent !== "✓ Approved (R1)" || r2.els.tourApprove.getAttribute("aria-pressed") !== "true") {
+    throw new Error("Expected ✓ Approved (R1) button state, got " + r2.els.tourApprove.textContent);
+  }
+  r2.toggleCurrentVerdict("approved");
+  if (!r2.state.clearedPriorApprovals.includes("screen-a")) {
+    throw new Error("Expected screen-a in clearedPriorApprovals");
+  }
+  if (r2.els.tourApprove.textContent !== "✓ Approve" || r2.els.tourStops.children[0].className.includes("state-ok")) {
+    throw new Error("Clearing prior approval should reset button and chip");
+  }
+  if (r2.els.railCount.textContent !== "1" || r2.els.toggleLabel.textContent !== "Agent (1 ↺)" || r2.els.submitLabel.textContent !== "↑ Send (1 ↺)") {
+    throw new Error("Expected pending counters to reflect cleared prior approval: " + r2.els.railCount.textContent + " / " + r2.els.toggleLabel.textContent + " / " + r2.els.submitLabel.textContent);
+  }
+
+  // Clear-only submission must be allowed by the client
+  await r2.submitReview();
+  if (r2.fetchCalls.length !== 1 || JSON.stringify(r2.fetchCalls[0].clearedPriorApprovals) !== '["screen-a"]') {
+    throw new Error("Expected clear-only POST with clearedPriorApprovals: " + JSON.stringify(r2.fetchCalls));
+  }
+  if (r2.els.tourStops.children[0].className.includes("state-ok")) {
+    throw new Error("Cleared screen-a should stay unapproved after clear-only submit");
+  }
+
+  // Queuing a note on prior-approved screen-b suppresses its Approved (R1) button, chip, and export
+  r2.selectStop("screen-b", false);
+  if (r2.els.tourApprove.textContent !== "✓ Approved (R1)") {
+    throw new Error("Expected screen-b to still show Approved (R1), got " + r2.els.tourApprove.textContent);
+  }
+  r2.els.noteInput.value = "Re-check spacing on B";
+  r2.els.noteInput.dispatch("input");
+  r2.els.addNote.click();
+  if (r2.els.tourApprove.textContent !== "✓ Approve" || r2.els.tourApprove.getAttribute("aria-pressed") !== "false") {
+    throw new Error("Queuing a note on screen-b must suppress Approved (R1) button, got " + r2.els.tourApprove.textContent);
+  }
+  if (!r2.els.tourStops.children[1].className.includes("state-changes")) {
+    throw new Error("Expected screen-b chip to show state-changes");
+  }
+  const clientMd = r2.buildClientMarkdown();
+  if (clientMd.includes("**Screen B**: Approved")) {
+    throw new Error("Client markdown must exclude noted screen-b from carried approvals: " + clientMd);
+  }
+  console.log("APPROVAL_HISTORY_OK");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+        proc = subprocess.run(
+            [node, "-e", harness, script_body],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+        self.assertIn("APPROVAL_HISTORY_OK", proc.stdout)
+
+    def test_panel_defaults_collapsed_and_preview_bridge_blocks_navigation(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not available")
+        template = (SCRIPT_PATH.parents[1] / "references" / "review-shell.html").read_text(encoding="utf-8")
+        match = re.search(r"<script>(.*)</script>", template, re.S)
+        self.assertIsNotNone(match)
+        script_body = match.group(1)
+
+        harness = r"""
+const vm = require("vm");
+const scriptSrc = process.argv[1];
+
+function makeClassList() {
+  const set = new Set();
+  return {
+    add: (...c) => c.forEach(x => set.add(x)),
+    remove: (...c) => c.forEach(x => set.delete(x)),
+    toggle: (c, force) => {
+      if (force === undefined) { if (set.has(c)) set.delete(c); else set.add(c); }
+      else if (force) set.add(c); else set.delete(c);
+    },
+    contains: (c) => set.has(c),
+  };
+}
+
+function makeEl(tag, id = "") {
+  const listeners = new Map();
+  const attrs = new Map();
+  const children = [];
+  return {
+    tagName: tag.toUpperCase(),
+    id,
+    value: "",
+    textContent: "",
+    hidden: false,
+    disabled: false,
+    style: {},
+    dataset: {},
+    classList: makeClassList(),
+    contentWindow: tag === "iframe" ? { isFrameWin: true } : null,
+    get childElementCount() { return children.length; },
+    append(...nodes) { children.push(...nodes); },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.get(k) ?? null; },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatch(type, evt = {}) {
+      for (const fn of (listeners.get(type) || [])) fn(evt);
+    },
+    click() { this.dispatch("click", { stopPropagation() {} }); },
+    focus() {},
+    showModal() {},
+    close() {},
+  };
+}
+
+const byId = new Map();
+const storage = new Map();
+const ids = [
+  "app-title", "mode-badge", "manifest-controls", "tour-bar", "tour-stops",
+  "other-states", "brief-box", "brief-title", "brief-list", "btn-focus-preset",
+  "stage", "workspace", "presence-dot", "presence-text", "round-pill", "thread",
+  "context-tag", "btn-verdict-ok", "btn-verdict-reject", "btn-tour-approve",
+  "btn-tour-reject", "btn-toggle-drawer", "toggle-label", "btn-rail-expand",
+  "rail-count", "btn-close-drawer", "drawer-scrim", "composer", "note-input",
+  "draft-thumbs", "file-input", "btn-add-note", "status-banner", "btn-copy-md",
+  "btn-submit", "submit-label", "lightbox", "lightbox-img", "lightbox-name",
+  "lightbox-close", "btn-flip", "btn-side", "btn-before", "btn-after",
+  "btn-theme", "btn-scale", "btn-prev", "btn-next",
+];
+for (const id of ids) byId.set(id, makeEl("div", id));
+
+const config = {
+  mode: "manifest",
+  title: "Bridge Test",
+  token: "tok",
+  waitMode: false,
+  previousRounds: [],
+  nextRound: 1,
+  agentNote: "",
+  manifest: {
+    title: "Bridge Test",
+    tour: [{ id: "history", label: "History", afterHtml: "<html><body><form method=\"get\" action=\"#history\"></form></body></html>" }],
+    otherStates: [],
+  },
+};
+
+const sandbox = {
+  console,
+  URL,
+  URLSearchParams,
+  Intl,
+  setTimeout,
+  clearTimeout,
+  localStorage: {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  },
+  document: {
+    getElementById: (id) => byId.get(id) || null,
+    querySelectorAll: () => [],
+    createElement: (tag) => makeEl(tag),
+    addEventListener: () => {},
+  },
+  window: {
+    innerWidth: 1440,
+    location: { origin: "http://localhost:9999", href: "http://localhost:9999/" },
+    addEventListener: () => {},
+  },
+};
+sandbox.globalThis = sandbox;
+const ctx = vm.createContext(sandbox);
+vm.runInContext(
+  scriptSrc.replace("__PAYLOAD__", JSON.stringify(config))
+  + "\n;globalThis.__TEST__ = { state, els, injectPrototypeBridge };",
+  ctx
+);
+
+const { state, els, injectPrototypeBridge } = sandbox.__TEST__;
+if (!state.panelCollapsed || !els.workspace.classList.contains("panel-collapsed")) {
+  throw new Error("Expected agent panel to start collapsed on desktop when no pref is saved");
+}
+els.railCount.click();
+if (state.panelCollapsed || els.workspace.classList.contains("panel-collapsed")) {
+  throw new Error("Expected clicking rail-count to expand agent panel");
+}
+
+// Execute injected bridge script inside a mock iframe DOM and verify submit/link guards
+const bridgedHtml = injectPrototypeBridge("<html><body>Hi</body></html>", "f-1");
+const scriptMatch = bridgedHtml.match(/<script>(.*)<\/script>/s);
+if (!scriptMatch) throw new Error("Bridge script not injected");
+
+const frameDocListeners = new Map();
+let scrolledTarget = null;
+const frameSandbox = {
+  document: {
+    readyState: "complete",
+    documentElement: { style: {} },
+    body: { style: {}, scrollHeight: 800 },
+    getElementById(id) {
+      if (id === "history") {
+        return { scrollIntoView() { scrolledTarget = id; } };
+      }
+      return null;
+    },
+    querySelector() { return null; },
+    addEventListener(type, fn) {
+      if (!frameDocListeners.has(type)) frameDocListeners.set(type, []);
+      frameDocListeners.get(type).push(fn);
+    },
+  },
+  window: {
+    parent: { postMessage() {} },
+    addEventListener() {},
+  },
+};
+vm.runInNewContext(scriptMatch[1], frameSandbox);
+
+function dispatchSubmit(method, formmethod = null) {
+  let prevented = false;
+  const evt = {
+    defaultPrevented: false,
+    target: { getAttribute: (k) => (k === "method" ? method : null) },
+    submitter: formmethod ? { getAttribute: (k) => (k === "formmethod" ? formmethod : null) } : null,
+    preventDefault() { prevented = true; this.defaultPrevented = true; },
+  };
+  for (const fn of (frameDocListeners.get("submit") || [])) fn(evt);
+  return prevented;
+}
+
+function dispatchLinkClick(href, target = null) {
+  let prevented = false;
+  const link = {
+    getAttribute: (k) => (k === "href" ? href : k === "target" ? target : null),
+    closest: (sel) => (sel === "a[href]" ? link : null),
+  };
+  const evt = {
+    defaultPrevented: false,
+    target: link,
+    preventDefault() { prevented = true; this.defaultPrevented = true; },
+  };
+  for (const fn of (frameDocListeners.get("click") || [])) fn(evt);
+  return prevented;
+}
+
+if (!dispatchSubmit("get")) throw new Error("GET form submit must be prevented in srcdoc");
+if (!dispatchSubmit("post")) throw new Error("POST form submit must be prevented in srcdoc");
+if (dispatchSubmit("dialog")) throw new Error("method=dialog form submit must stay allowed");
+if (dispatchSubmit("post", "dialog")) throw new Error("formmethod=dialog submit must stay allowed");
+if (!dispatchLinkClick("/entries")) throw new Error("Root link navigation must be prevented in srcdoc");
+if (!dispatchLinkClick("")) throw new Error("Empty href link must be prevented in srcdoc");
+if (!dispatchLinkClick("#")) throw new Error("Bare hash link must be prevented in srcdoc");
+scrolledTarget = null;
+if (!dispatchLinkClick("#history")) throw new Error("Hash link default navigation must be prevented in srcdoc");
+if (scrolledTarget !== "history") throw new Error("Hash link must explicitly scroll target into view, got " + scrolledTarget);
+if (dispatchLinkClick("https://example.com", "_blank")) throw new Error("target=_blank link must stay allowed");
+
+// Verify mobile defaults: fit scale, collapsible notes toggle, and body drawer-open lock
+const mById = new Map();
+const mIds = [...ids, "btn-brief-toggle"];
+for (const id of mIds) mById.set(id, makeEl("div", id));
+const mBody = makeEl("body");
+const mConfig = {
+  ...config,
+  manifest: {
+    title: "Mobile Test",
+    tour: [{ id: "detail", label: "Detail", whatChanged: ["Bullet 1", "Bullet 2"], afterHtml: "<html><body>D</body></html>" }],
+    otherStates: [],
+  },
+};
+const mSandbox = {
+  console,
+  URL,
+  URLSearchParams,
+  Intl,
+  setTimeout,
+  clearTimeout,
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  document: {
+    body: mBody,
+    getElementById: (id) => mById.get(id) || null,
+    querySelectorAll: () => [],
+    createElement: (tag) => makeEl(tag),
+    addEventListener: () => {},
+  },
+  window: {
+    innerWidth: 390,
+    location: { origin: "http://localhost:9999", href: "http://localhost:9999/" },
+    addEventListener: () => {},
+  },
+};
+mSandbox.globalThis = mSandbox;
+vm.runInContext(
+  scriptSrc.replace("__PAYLOAD__", JSON.stringify(mConfig))
+  + "\n;globalThis.__MTEST__ = { state, els };",
+  vm.createContext(mSandbox)
+);
+const m = mSandbox.__MTEST__;
+if (m.state.scale !== "fit") throw new Error("Expected mobile default scale=fit, got " + m.state.scale);
+if (!m.els.briefBox.classList.contains("notes-collapsed")) {
+  throw new Error("Expected mobile brief notes to start collapsed");
+}
+if (m.els.briefToggle.textContent !== "2 notes ▾") {
+  throw new Error("Expected 2 notes toggle label, got " + m.els.briefToggle.textContent);
+}
+m.els.briefToggle.click();
+if (m.els.briefBox.classList.contains("notes-collapsed") || m.els.briefToggle.textContent !== "Hide ▴") {
+  throw new Error("Expected briefToggle click to expand mobile notes");
+}
+m.els.toggleDrawer.click();
+if (!mBody.classList.contains("drawer-open")) {
+  throw new Error("Expected opening mobile drawer to add drawer-open on body");
+}
+
+// Verify desktop brief notes start expanded and can be collapsed/restored
+const dById = new Map();
+for (const id of mIds) dById.set(id, makeEl("div", id));
+const dStorage = new Map();
+const dSandbox = {
+  ...mSandbox,
+  localStorage: {
+    getItem: (k) => (dStorage.has(k) ? dStorage.get(k) : null),
+    setItem: (k, v) => dStorage.set(k, String(v)),
+    removeItem: (k) => dStorage.delete(k),
+  },
+  document: {
+    ...mSandbox.document,
+    getElementById: (id) => dById.get(id) || null,
+  },
+  window: { ...mSandbox.window, innerWidth: 1440 },
+};
+dSandbox.globalThis = dSandbox;
+vm.runInContext(
+  scriptSrc.replace("__PAYLOAD__", JSON.stringify(mConfig))
+  + "\n;globalThis.__DTEST__ = { state, els };",
+  vm.createContext(dSandbox)
+);
+const d = dSandbox.__DTEST__;
+if (d.els.briefBox.classList.contains("notes-collapsed") || d.els.briefToggle.textContent !== "Hide ▴") {
+  throw new Error("Expected desktop brief notes to start expanded with Hide toggle");
+}
+d.els.briefToggle.click();
+if (!d.els.briefBox.classList.contains("notes-collapsed") || d.els.briefToggle.textContent !== "2 notes ▾") {
+  throw new Error("Expected desktop briefToggle click to collapse notes");
+}
+const persistedPrefs = JSON.parse(dStorage.get("ui-craft:prefs:v1") || "{}");
+if (persistedPrefs.notesCollapsed !== true) {
+  throw new Error("Expected notesCollapsed preference to be persisted");
+}
+
+console.log("BRIDGE_AND_PANEL_OK");
+"""
+        proc = subprocess.run(
+            [node, "-e", harness, script_body],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+        self.assertIn("BRIDGE_AND_PANEL_OK", proc.stdout)
+
+    def test_browser_srcdoc_hash_link_and_form_do_not_nest_review_shell(self):
+        node = shutil.which("node")
+        pw_bin = shutil.which("playwright")
+        if not node or not pw_bin:
+            self.skipTest("node and playwright are required for browser regression test")
+        node_path = None
+        for parent in Path(pw_bin).resolve().parents:
+            if (parent / "playwright" / "package.json").is_file():
+                node_path = str(parent)
+                break
+        if not node_path:
+            self.skipTest("playwright node_modules directory not found")
+
+        after_html = """<!doctype html>
+<html>
+<body style="margin:0;padding:16px">
+  <a id="hash-link" href="#history">Jump to history</a>
+  <form method="get" action="#history">
+    <input type="hidden" name="from" value="r1" />
+    <button id="submit-btn" type="submit">Compare selected</button>
+  </form>
+  <div style="height:1200px"></div>
+  <section id="history">History Target</section>
+</body>
+</html>"""
+        manifest = self.root / "manifest.json"
+        manifest.write_text(
+            json.dumps({
+                "title": "Browser Guard Test",
+                "tour": [{
+                    "id": "history",
+                    "label": "History",
+                    "afterHtml": after_html,
+                }],
+                "otherStates": [],
+            }),
+            encoding="utf-8",
+        )
+        out_dir = self.root / "out"
+        _, url, _ = self.start_server(["--manifest", str(manifest), "--out-dir", str(out_dir)])
+
+        script = r"""
+const { chromium } = require("playwright");
+const url = process.argv[1];
+async function launchBrowser() {
+  try {
+    return await chromium.launch();
+  } catch (err) {
+    try {
+      return await chromium.launch({ channel: "chrome" });
+    } catch (_) {
+      throw err;
+    }
+  }
+}
+(async () => {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(url, { waitUntil: "networkidle" });
+    const frame = page.frameLocator("main#stage iframe").first();
+    await frame.locator("#hash-link").waitFor();
+
+    await frame.locator("#hash-link").click();
+    await page.waitForTimeout(200);
+    if (await frame.locator("#app-title").count() !== 0) {
+      throw new Error("Hash link loaded a nested review shell inside srcdoc iframe");
+    }
+    if (await frame.locator("#history").textContent() !== "History Target") {
+      throw new Error("Hash link navigated away from prototype content");
+    }
+
+    await frame.locator("#submit-btn").click();
+    await page.waitForTimeout(200);
+    if (await frame.locator("#app-title").count() !== 0) {
+      throw new Error("Form submit loaded a nested review shell inside srcdoc iframe");
+    }
+    if (await frame.locator("#history").textContent() !== "History Target") {
+      throw new Error("Form submit navigated away from prototype content");
+    }
+    console.log("BROWSER_SRCDOC_OK");
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+        env = dict(os.environ)
+        env["NODE_PATH"] = node_path + (os.pathsep + env["NODE_PATH"] if env.get("NODE_PATH") else "")
+        proc = subprocess.run(
+            [node, "-e", script, url],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        if proc.returncode != 0 and "Executable doesn't exist" in (proc.stderr or ""):
+            self.skipTest("playwright chromium browser binary is not installed")
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+        self.assertIn("BROWSER_SRCDOC_OK", proc.stdout)
 
 
 if __name__ == "__main__":
